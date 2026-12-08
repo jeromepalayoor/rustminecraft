@@ -1,5 +1,8 @@
 use std::sync::Arc;
 use winit::window::Window;
+use wgpu::util::DeviceExt;
+
+const INDICES: &[u16] = &[0, 1, 2, 2, 1, 3];
 
 pub struct Renderer {
     surface: wgpu::Surface<'static>,
@@ -7,6 +10,7 @@ pub struct Renderer {
     queue: wgpu::Queue,
     config: wgpu::SurfaceConfiguration,
     pipeline: wgpu::RenderPipeline,
+    index_buffer: wgpu::Buffer,
 }
 
 impl Renderer {
@@ -35,7 +39,10 @@ impl Renderer {
                 compilation_options: Default::default(),
                 buffers: &[],
             },
-            primitive: Default::default(),
+            primitive: wgpu::PrimitiveState {
+                cull_mode: Some(wgpu::Face::Back),
+                ..Default::default()
+            },
             depth_stencil: None,
             multisample: Default::default(),
             fragment: Some(wgpu::FragmentState {
@@ -47,7 +54,12 @@ impl Renderer {
             multiview_mask: None,
             cache: None,
         });
-        Self { surface, device, queue, config, pipeline }
+        let index_buffer: wgpu::Buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: None,
+            contents: bytemuck::cast_slice(INDICES),
+            usage: wgpu::BufferUsages::INDEX,
+        });
+        Self { surface, device, queue, config, pipeline, index_buffer }
     }
 
     pub fn resize(&mut self, width: u32, height: u32) {
@@ -80,7 +92,8 @@ impl Renderer {
         });
 
         pass.set_pipeline(&self.pipeline);
-        pass.draw(0..3, 0..1);
+        pass.set_index_buffer(self.index_buffer.slice(..), wgpu::IndexFormat::Uint16);
+        pass.draw_indexed(0..6, 0, 0..1);
         drop(pass);
 
         self.queue.submit([encoder.finish()]);
