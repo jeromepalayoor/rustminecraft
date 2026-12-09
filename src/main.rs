@@ -5,6 +5,8 @@ mod block;
 mod chunk;
 mod vertex;
 mod mesher;
+mod world;
+mod noise;
 
 use renderer::Renderer;
 use std::sync::Arc;
@@ -14,7 +16,10 @@ use winit::event::{DeviceEvent, DeviceId, ElementState, MouseButton, WindowEvent
 use winit::event_loop::{ActiveEventLoop, EventLoop};
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{Window, WindowId, CursorGrabMode};
+use crate::block::Blocks;
+use crate::chunk::Chunk;
 use crate::input::Input;
+use crate::world::World;
 
 #[derive(Default)]
 struct App {
@@ -28,11 +33,32 @@ struct App {
 impl ApplicationHandler for App {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         let attributes = Window::default_attributes()
-            .with_title("Voxel")
+            .with_title("Rust Minecraft")
             .with_inner_size(winit::dpi::LogicalSize::new(1280, 720));
         let window = Arc::new(event_loop.create_window(attributes).unwrap());
         set_mouse_capture(&window, false);
-        self.renderer = Some(Renderer::new(window.clone()));
+        let mut renderer = Renderer::new(window.clone());
+        let blocks: Blocks = Blocks::new();
+        let mut world: World = World::new();
+        for cx in -20..20 {
+            for cz in -20..20 {
+                let chunk: Chunk = Chunk::new(cx, cz);
+                world.add_chunk(chunk, cx, cz);
+            }
+        }
+        for cx in -20..20 {
+            for cz in -20..20 {
+                let chunk = world.get_chunk(cx, cz);
+                match chunk {
+                    Some(chunk) => {
+                        let (vertices, indices) =  mesher::build_mesh(&chunk, &world, &blocks);
+                        renderer.add_chunk(&vertices, &indices);
+                    }
+                    None => {}
+                }
+            }
+        }
+        self.renderer = Some(renderer);
         window.request_redraw();
         self.window = Some(window);
     }

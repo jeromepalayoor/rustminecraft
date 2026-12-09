@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use winit::window::Window;
 use wgpu::util::DeviceExt;
-use crate::{block::Blocks, camera::Camera, chunk::Chunk, input::Input, mesher, vertex::Vertex};
+use crate::{camera::Camera, input::Input, vertex::Vertex};
 
 pub struct Renderer {
     surface: wgpu::Surface<'static>,
@@ -9,13 +9,11 @@ pub struct Renderer {
     queue: wgpu::Queue,
     config: wgpu::SurfaceConfiguration,
     pipeline: wgpu::RenderPipeline,
-    index_buffer: wgpu::Buffer,
-    vertex_buffer: wgpu::Buffer,
     camera_buffer: wgpu::Buffer,
     camera_bind_group: wgpu::BindGroup,
     depth_view: wgpu::TextureView,
     camera: Camera,
-    index_count: u32,
+    chunk_meshes: Vec<ChunkMesh>,
 }
 
 impl Renderer {
@@ -71,19 +69,7 @@ impl Renderer {
             multiview_mask: None,
             cache: None,
         });
-        let chunk: Chunk = Chunk::new();
-        let blocks: Blocks = Blocks::new();
-        let (vertices, indices) =  mesher::build_mesh(&chunk, &blocks);
-        let index_buffer: wgpu::Buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: None,
-            contents: bytemuck::cast_slice(&indices),
-            usage: wgpu::BufferUsages::INDEX,
-        });
-        let vertex_buffer: wgpu::Buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: None,
-            contents: bytemuck::cast_slice(&vertices),
-            usage: wgpu::BufferUsages::VERTEX,
-        });
+        let chunk_meshes: Vec<ChunkMesh> = Vec::new();
         let camera: Camera = Camera::new();
         let matrix: glam::prelude::Mat4 = camera.matrix((config.width as f32) / (config.height as f32));
         let camera_buffer: wgpu::Buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -100,10 +86,24 @@ impl Renderer {
             }],
         });
         let depth_view: wgpu::TextureView = create_depth_view(&device, config.width, config.height);
+        Self { surface, device, queue, config, pipeline, camera_buffer, 
+            camera_bind_group, depth_view, camera, chunk_meshes}
+    }
+
+    pub fn add_chunk(&mut self, vertices: &[Vertex], indices: &[u32]) {
+        let index_buffer: wgpu::Buffer = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: None,
+            contents: bytemuck::cast_slice(&indices),
+            usage: wgpu::BufferUsages::INDEX,
+        });
+        let vertex_buffer: wgpu::Buffer = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: None,
+            contents: bytemuck::cast_slice(&vertices),
+            usage: wgpu::BufferUsages::VERTEX,
+        });
         let index_count: u32 = indices.len() as u32;
-        Self { surface, device, queue, config, pipeline,
-            index_buffer, vertex_buffer, camera_buffer,
-            camera_bind_group, depth_view, camera, index_count}
+        let chunk_mesh: ChunkMesh = ChunkMesh::new(vertex_buffer, index_buffer, index_count);
+        self.chunk_meshes.push(chunk_mesh);
     }
 
     pub fn update_camera(&mut self, input: &Input, dt: f32) {
@@ -153,14 +153,29 @@ impl Renderer {
         });
 
         pass.set_pipeline(&self.pipeline);
-        pass.set_index_buffer(self.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
-        pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
         pass.set_bind_group(0, &self.camera_bind_group, &[]);
-        pass.draw_indexed(0..self.index_count, 0, 0..1);
+        for chunk_mesh in &self.chunk_meshes {
+            pass.set_index_buffer(chunk_mesh.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
+            pass.set_vertex_buffer(0, chunk_mesh.vertex_buffer.slice(..));
+            pass.draw_indexed(0..chunk_mesh.index_count, 0, 0..1);
+        
+        }
         drop(pass);
 
         self.queue.submit([encoder.finish()]);
         self.queue.present(frame);
+    }
+}
+
+pub struct ChunkMesh {
+    pub vertex_buffer: wgpu::Buffer,
+    pub index_buffer: wgpu::Buffer,
+    pub index_count: u32
+}
+
+impl ChunkMesh {
+    pub fn new (vertex_buffer: wgpu::Buffer, index_buffer: wgpu::Buffer, index_count: u32) -> ChunkMesh {
+        Self {vertex_buffer, index_buffer, index_count}
     }
 }
 

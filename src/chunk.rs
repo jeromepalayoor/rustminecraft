@@ -1,24 +1,31 @@
 use crate::block;
+use crate::noise;
 
 pub const WIDTH: usize = 16;   // x and z
-pub const HEIGHT: usize = 32;  // y
+pub const HEIGHT: usize = 256;  // y
 
 pub struct Chunk {
     blocks: Vec<block::BlockId>,
+    pub cx: i32,
+    pub cz: i32,
 }
 
 impl Chunk {
-    pub fn new() -> Self {
+    pub fn new(cx: i32, cz: i32) -> Self {
         let blocks: Vec<block::BlockId> = vec![block::AIR; WIDTH * HEIGHT * WIDTH];
-        let mut chunk = Chunk { blocks };
+        let mut chunk = Chunk { blocks, cx, cz };
         for x in 0..WIDTH {
             for z in 0..WIDTH {
+                let wx = cx * WIDTH as i32 + x as i32;
+                let wz = cz * WIDTH as i32 + z as i32;
+                let h: usize = height_at(wx, wz);
                 for y in 0..HEIGHT {
-                    match y {
-                        0..12 => chunk.set(x, y, z, block::STONE),
-                        12..15 => chunk.set(x, y, z, block::DIRT),
-                        15 => chunk.set(x, y, z, block::GRASS),
-                        _ => continue
+                    if y == h {
+                        chunk.set(x, y, z, block::GRASS);
+                    } else if (y >= h - 3) && (y < h) {
+                        chunk.set(x, y, z, block::DIRT);
+                    } else if y < h {
+                        chunk.set(x, y, z, block::STONE);
                     }
                 }
             }
@@ -42,4 +49,9 @@ impl Chunk {
 
 fn index(x: usize, y: usize, z: usize) -> usize {
     x + z * WIDTH + y * WIDTH * WIDTH
+}
+
+fn height_at(wx: i32, wz: i32) -> usize {
+    let n = noise::fbm(wx as f32 * 0.01, wz as f32 * 0.01, 1337, 4);
+    (60.0 + n * 50.0) as usize
 }

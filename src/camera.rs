@@ -13,13 +13,13 @@ pub struct Camera {
 
 impl Camera {
     pub fn new() -> Camera {
-        Self {position: Vec3::new(8.0, 20.0, 30.0), yaw: -PI/2.0, pitch: 0.0}
+        Self {position: Vec3::new(0.0, 100.0, 40.0), yaw: -PI/2.0, pitch: -PI/4.0}
     }
 
     pub fn matrix(&self, aspect: f32) -> Mat4 {
         let look = Vec3::new(self.pitch.cos() * self.yaw.cos(), self.pitch.sin(), self.pitch.cos() * self.yaw.sin());
         let view = look_at_mat4(self.position, self.position + look, Vec3::Y);
-        let projection = perspective(PI/4.0,  aspect, 0.1, 100.0);
+        let projection = perspective(PI/4.0,  aspect, 0.1, 1000.0);
         projection * view
     }
 
