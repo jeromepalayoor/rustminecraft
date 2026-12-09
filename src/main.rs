@@ -1,18 +1,23 @@
 mod renderer;
 mod camera;
+mod input;
 
 use renderer::Renderer;
 use std::sync::Arc;
+use std::time::Instant;
 use winit::application::ApplicationHandler;
-use winit::event::WindowEvent;
+use winit::event::{ElementState, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, EventLoop};
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{Window, WindowId};
+use crate::input::Input;
 
 #[derive(Default)]
 struct App {
     window: Option<Arc<Window>>,
     renderer: Option<Renderer>,
+    input: Input,
+    last_frame: Option<Instant>,
 }
 
 impl ApplicationHandler for App {
@@ -33,6 +38,19 @@ impl ApplicationHandler for App {
                 if event.physical_key == PhysicalKey::Code(KeyCode::Escape) {
                     event_loop.exit();
                 }
+                let pressed: bool = event.state == ElementState::Pressed;
+                if let PhysicalKey::Code(key) = event.physical_key {
+                    let flag: &mut bool = match key {
+                        KeyCode::KeyW => &mut self.input.forward,
+                        KeyCode::KeyS => &mut self.input.back,
+                        KeyCode::KeyA => &mut self.input.left,
+                        KeyCode::KeyD => &mut self.input.right,
+                        KeyCode::Space => &mut self.input.up,
+                        KeyCode::ShiftLeft => &mut self.input.down,
+                        _ => return,
+                    };
+                    *flag = pressed;
+                }
             }
             WindowEvent::Resized(size) => {
                 if let Some(renderer) = &mut self.renderer {
@@ -41,7 +59,17 @@ impl ApplicationHandler for App {
             }
             WindowEvent::RedrawRequested => {
                 if let Some(renderer) = &mut self.renderer {
+                    let now = Instant::now();
+                    let dt: f32 = match self.last_frame {
+                        Some(last) => now.duration_since(last).as_secs_f32(),
+                        None => 0.0,
+                    };
+                    self.last_frame = Some(now);
+                    renderer.update_camera(&self.input, dt);
                     renderer.draw();
+                }
+                if let Some(window) = &self.window {
+                    window.request_redraw();
                 }
             }
             _ => {}

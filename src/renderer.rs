@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use winit::window::Window;
 use wgpu::util::DeviceExt;
-use crate::camera::camera_matrix;
+use crate::{camera::Camera, input::Input};
 
 const INDICES: &[u16] = &[0, 1, 2, 2, 1, 3, 2, 3, 4, 4, 3, 5, 4, 5, 6, 6, 5, 7, 6, 7, 0, 0, 7, 1, 6, 0, 4, 4, 0, 2, 5, 3, 7, 7, 3, 1];
 const VERTICES: &[Vertex] = &[
@@ -33,6 +33,7 @@ pub struct Renderer {
     camera_buffer: wgpu::Buffer,
     camera_bind_group: wgpu::BindGroup,
     depth_view: wgpu::TextureView,
+    camera: Camera,
 }
 
 impl Renderer {
@@ -98,7 +99,8 @@ impl Renderer {
             contents: bytemuck::cast_slice(VERTICES),
             usage: wgpu::BufferUsages::VERTEX,
         });
-        let matrix: glam::prelude::Mat4 = camera_matrix((config.width as f32) / (config.height as f32));
+        let camera: Camera = Camera::new();
+        let matrix: glam::prelude::Mat4 = camera.matrix((config.width as f32) / (config.height as f32));
         let camera_buffer: wgpu::Buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: None,
             contents: bytemuck::cast_slice(&matrix.to_cols_array()),
@@ -113,7 +115,13 @@ impl Renderer {
             }],
         });
         let depth_view: wgpu::TextureView = create_depth_view(&device, config.width, config.height);
-        Self { surface, device, queue, config, pipeline, index_buffer, vertex_buffer, camera_buffer, camera_bind_group, depth_view }
+        Self { surface, device, queue, config, pipeline, index_buffer, vertex_buffer, camera_buffer, camera_bind_group, depth_view, camera }
+    }
+
+    pub fn update_camera(&mut self, input: &Input, dt: f32) {
+        self.camera.update(input, dt);
+        let matrix: glam::prelude::Mat4 = self.camera.matrix((self.config.width as f32) / (self.config.height as f32));
+        self.queue.write_buffer(&self.camera_buffer, 0, bytemuck::cast_slice(&matrix.to_cols_array()));
     }
 
     pub fn resize(&mut self, width: u32, height: u32) {
@@ -121,7 +129,7 @@ impl Renderer {
             self.config.width = width;
             self.config.height = height;
             self.surface.configure(&self.device, &self.config);
-            let matrix: glam::prelude::Mat4 = camera_matrix((width as f32) / (height as f32));
+            let matrix: glam::prelude::Mat4 = self.camera.matrix((width as f32) / (height as f32));
             self.queue.write_buffer(&self.camera_buffer, 0, bytemuck::cast_slice(&matrix.to_cols_array()));
             self.depth_view = create_depth_view(&self.device, width, height);
         }
