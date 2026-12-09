@@ -3,6 +3,8 @@ use crate::noise;
 
 pub const WIDTH: usize = 16;   // x and z
 pub const HEIGHT: usize = 256;  // y
+pub const SEA_LEVEL: usize = 60; 
+pub const SNOW_LEVEL: usize = 100; 
 
 pub struct Chunk {
     blocks: Vec<block::BlockId>,
@@ -21,11 +23,19 @@ impl Chunk {
                 let h: usize = height_at(wx, wz);
                 for y in 0..HEIGHT {
                     if y == h {
-                        chunk.set(x, y, z, block::GRASS);
+                        if y >= SNOW_LEVEL {
+                            chunk.set(x, y, z, block::SNOW);
+                        } else if y <= SEA_LEVEL + 2{
+                            chunk.set(x, y, z, block::SAND);
+                        } else {
+                            chunk.set(x, y, z, block::GRASS);
+                        }
                     } else if (y >= h - 3) && (y < h) {
                         chunk.set(x, y, z, block::DIRT);
                     } else if y < h {
                         chunk.set(x, y, z, block::STONE);
+                    } else if (y > h) && (y <= SEA_LEVEL) {
+                        chunk.set(x, y, z, block::WATER);
                     }
                 }
             }
@@ -52,6 +62,6 @@ fn index(x: usize, y: usize, z: usize) -> usize {
 }
 
 fn height_at(wx: i32, wz: i32) -> usize {
-    let n = noise::fbm(wx as f32 * 0.01, wz as f32 * 0.01, 1337, 4);
-    (60.0 + n * 50.0) as usize
+    let n = noise::fbm(wx as f32 * 0.005, wz as f32 * 0.005, 1337123, 5);
+    (80.0 + n * 100.0) as usize
 }

@@ -40,14 +40,14 @@ impl ApplicationHandler for App {
         let mut renderer = Renderer::new(window.clone());
         let blocks: Blocks = Blocks::new();
         let mut world: World = World::new();
-        for cx in -20..20 {
-            for cz in -20..20 {
+        for cx in -40..40 {
+            for cz in -40..40 {
                 let chunk: Chunk = Chunk::new(cx, cz);
                 world.add_chunk(chunk, cx, cz);
             }
         }
-        for cx in -20..20 {
-            for cz in -20..20 {
+        for cx in -40..40 {
+            for cz in -40..40 {
                 let chunk = world.get_chunk(cx, cz);
                 match chunk {
                     Some(chunk) => {
