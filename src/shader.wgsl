@@ -1,5 +1,5 @@
-const FOG_START: f32 = 400.0;
-const FOG_END: f32 = 600.0;
+const FOG_START: f32 = 200.0;
+const FOG_END: f32 = 320.0;
 const SKY: vec3<f32> = vec3<f32>(0.2, 0.5, 0.9);
 
 struct VertexOutput { 

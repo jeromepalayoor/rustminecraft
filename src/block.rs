@@ -19,6 +19,10 @@ pub struct Blocks {
     infos: Vec<BlockInfo>,
 }
 
+impl Default for Blocks {
+    fn default() -> Self { Self::new() }
+}
+
 impl Blocks {
     pub fn new() -> Self {
         let mut infos = Vec::new();

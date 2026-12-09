@@ -4,7 +4,8 @@ use crate::noise;
 pub const WIDTH: usize = 16;   // x and z
 pub const HEIGHT: usize = 256;  // y
 pub const SEA_LEVEL: usize = 60; 
-pub const SNOW_LEVEL: usize = 100; 
+pub const SNOW_LEVEL: usize = 100;
+pub const RENDER_DISTANCE: i32 = 24;
 
 pub struct Chunk {
     blocks: Vec<block::BlockId>,

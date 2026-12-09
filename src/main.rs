@@ -10,14 +10,14 @@ mod noise;
 
 use renderer::Renderer;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use winit::application::ApplicationHandler;
 use winit::event::{DeviceEvent, DeviceId, ElementState, MouseButton, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, EventLoop};
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{Window, WindowId, CursorGrabMode};
 use crate::block::Blocks;
-use crate::chunk::Chunk;
+use crate::chunk::{Chunk, WIDTH, RENDER_DISTANCE};
 use crate::input::Input;
 use crate::world::World;
 
@@ -27,7 +27,9 @@ struct App {
     renderer: Option<Renderer>,
     input: Input,
     last_frame: Option<Instant>,
-    captured: bool,
+    mouse_captured: bool,
+    world: World,
+    blocks: Blocks,
 }
 
 impl ApplicationHandler for App {
@@ -37,27 +39,9 @@ impl ApplicationHandler for App {
             .with_inner_size(winit::dpi::LogicalSize::new(1280, 720));
         let window = Arc::new(event_loop.create_window(attributes).unwrap());
         set_mouse_capture(&window, false);
-        let mut renderer = Renderer::new(window.clone());
-        let blocks: Blocks = Blocks::new();
-        let mut world: World = World::new();
-        for cx in -40..40 {
-            for cz in -40..40 {
-                let chunk: Chunk = Chunk::new(cx, cz);
-                world.add_chunk(chunk, cx, cz);
-            }
-        }
-        for cx in -40..40 {
-            for cz in -40..40 {
-                let chunk = world.get_chunk(cx, cz);
-                match chunk {
-                    Some(chunk) => {
-                        let (vertices, indices) =  mesher::build_mesh(&chunk, &world, &blocks);
-                        renderer.add_chunk(&vertices, &indices);
-                    }
-                    None => {}
-                }
-            }
-        }
+        let renderer = Renderer::new(window.clone());
+        self.blocks = Blocks::new();
+        self.world = World::new();
         self.renderer = Some(renderer);
         window.request_redraw();
         self.window = Some(window);
@@ -69,7 +53,7 @@ impl ApplicationHandler for App {
             WindowEvent::KeyboardInput { event, .. } => {
                 if event.physical_key == PhysicalKey::Code(KeyCode::Escape) && event.state == ElementState::Pressed {
                     if let Some(window) = &self.window {
-                        self.captured = false;
+                        self.mouse_captured = false;
                         self.input = Input::default();
                         set_mouse_capture(window, false);
                     }
@@ -85,13 +69,13 @@ impl ApplicationHandler for App {
                         KeyCode::ShiftLeft => &mut self.input.down,
                         _ => return,
                     };
-                    *flag = pressed && self.captured;
+                    *flag = pressed && self.mouse_captured;
                 }
             }
             WindowEvent::MouseInput { state, button, .. } => {
-                if state == ElementState::Pressed && button == MouseButton::Left && !self.captured{
+                if state == ElementState::Pressed && button == MouseButton::Left && !self.mouse_captured{
                     if let Some(window) = &self.window {
-                        self.captured = true;
+                        self.mouse_captured = true;
                         set_mouse_capture(window, true);
                     }
                 }
@@ -110,6 +94,7 @@ impl ApplicationHandler for App {
                     };
                     self.last_frame = Some(now);
                     renderer.update_camera(&self.input, dt);
+                    update_chunks(renderer, &mut self.world, &mut self.blocks);
                     self.input.mouse_dx = 0.0;
                     self.input.mouse_dy = 0.0;
                     renderer.draw();
@@ -122,7 +107,7 @@ impl ApplicationHandler for App {
                 if !focused {
                     if let Some(window) = &self.window {
                         set_mouse_capture(window, false);
-                        self.captured = false;
+                        self.mouse_captured = false;
                     }
                     self.input = Input::default();
                 }
@@ -134,7 +119,7 @@ impl ApplicationHandler for App {
     fn device_event(&mut self, _event_loop: &ActiveEventLoop, _id: DeviceId, event: DeviceEvent) {
         match event {
             DeviceEvent::MouseMotion { delta } => {
-                if self.captured {
+                if self.mouse_captured {
                     self.input.mouse_dx += delta.0 as f32;
                     self.input.mouse_dy += delta.1 as f32;
                 }
@@ -155,3 +140,71 @@ fn main() {
     let mut app = App::default();
     event_loop.run_app(&mut app).unwrap();
 }
+
+fn update_chunks(renderer: &mut Renderer, world: &mut World, blocks: &Blocks) {
+    let pos = renderer.camera_position();
+    let ccx = (pos.x / WIDTH as f32).floor() as i32;
+    let ccz = (pos.z / WIDTH as f32).floor() as i32;
+    let mut missing: Vec<(i32, i32)> = Vec::new();
+    let start = Instant::now();
+    for cx in ccx-RENDER_DISTANCE-1..=ccx+RENDER_DISTANCE+1 {
+        for cz in ccz-RENDER_DISTANCE-1..=ccz+RENDER_DISTANCE+1 {
+            if ((ccz - cz) * (ccz - cz) + (ccx - cx) * (ccx - cx)) > (RENDER_DISTANCE + 1) * (RENDER_DISTANCE + 1) {
+                continue;
+            }
+            if world.get_chunk(cx, cz).is_none() {
+                missing.push((cx, cz));
+            }
+        }
+    }
+    missing.sort_by_key(|&(cx, cz)| (cx - ccx).pow(2) + (cz - ccz).pow(2));
+    for (cx, cz) in missing {
+        let new_chunk = Chunk::new(cx, cz);
+        world.add_chunk(new_chunk, cx, cz);
+        if start.elapsed() > Duration::from_millis(5) {
+            break
+        }
+    }
+    let mut missing: Vec<(i32, i32)> = Vec::new();
+    let start = Instant::now();
+    for cx in ccx-RENDER_DISTANCE..=ccx+RENDER_DISTANCE {
+        for cz in ccz-RENDER_DISTANCE..=ccz+RENDER_DISTANCE {
+            if ((ccz - cz) * (ccz - cz) + (ccx - cx) * (ccx - cx)) > RENDER_DISTANCE * RENDER_DISTANCE {
+                continue;
+            }
+            if !renderer.has_chunk(cx, cz) {
+                if world.get_chunk(cx, cz).is_some() {
+                    missing.push((cx, cz));
+                }
+            }
+        }
+    }
+    missing.sort_by_key(|&(cx, cz)| (cx - ccx).pow(2) + (cz - ccz).pow(2));
+    for (cx, cz) in missing {
+        if let Some(chunk) = world.get_chunk(cx, cz) {
+            let (vertices, indices) =  mesher::build_mesh(&chunk, &world, &blocks);
+            renderer.add_chunk(&vertices, &indices, cx, cz);
+        }
+        if start.elapsed() > Duration::from_millis(5) {
+            break
+        }
+    }
+    
+    let loaded: Vec<(i32, i32)> = renderer.loaded_chunks();
+    for (cx, cz) in loaded {
+        if ((cx - ccx).abs() > RENDER_DISTANCE + 1) || ((cz - ccz).abs() > RENDER_DISTANCE + 1 ) {
+            renderer.remove_chunk(cx, cz);
+        }
+    }
+    let loaded = world.chunks.keys();
+    let mut remove: Vec<(i32, i32)> = Vec::new();
+    for (cx, cz) in loaded {
+        if ((cx - ccx).abs() > RENDER_DISTANCE + 2) || ((cz - ccz).abs() > RENDER_DISTANCE + 2) {
+            remove.push((*cx, *cz));
+        }
+    }
+    for (cx, cz) in remove {
+        world.remove_chunk(cx, cz);
+    }
+}
+

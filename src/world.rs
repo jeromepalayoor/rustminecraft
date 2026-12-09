@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use crate::{block::{self, BlockId}, chunk::{Chunk, WIDTH}};
 
+#[derive(Default)]
 pub struct World {
     pub chunks: HashMap<(i32, i32),Chunk>,
 }
@@ -29,5 +30,9 @@ impl World {
             Some(chunk) => chunk.get(lx, wy, lz),
             None => block::AIR,
         }
+    }
+
+    pub fn remove_chunk(&mut self, cx: i32, cz: i32) {
+        self.chunks.remove(&(cx, cz));
     }
 }

@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 use winit::window::Window;
 use wgpu::util::DeviceExt;
 use crate::{camera::Camera, input::Input, vertex::Vertex};
@@ -13,7 +13,7 @@ pub struct Renderer {
     camera_bind_group: wgpu::BindGroup,
     depth_view: wgpu::TextureView,
     camera: Camera,
-    chunk_meshes: Vec<ChunkMesh>,
+    chunk_meshes: HashMap<(i32, i32), ChunkMesh>,
 }
 
 impl Renderer {
@@ -69,7 +69,7 @@ impl Renderer {
             multiview_mask: None,
             cache: None,
         });
-        let chunk_meshes: Vec<ChunkMesh> = Vec::new();
+        let chunk_meshes: HashMap<(i32, i32), ChunkMesh> = HashMap::new();
         let camera: Camera = Camera::new();
         let matrix: glam::prelude::Mat4 = camera.matrix((config.width as f32) / (config.height as f32));
         let camera_buffer: wgpu::Buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -90,7 +90,7 @@ impl Renderer {
             camera_bind_group, depth_view, camera, chunk_meshes}
     }
 
-    pub fn add_chunk(&mut self, vertices: &[Vertex], indices: &[u32]) {
+    pub fn add_chunk(&mut self, vertices: &[Vertex], indices: &[u32], cx: i32, cz: i32) {
         let index_buffer: wgpu::Buffer = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: None,
             contents: bytemuck::cast_slice(&indices),
@@ -103,7 +103,11 @@ impl Renderer {
         });
         let index_count: u32 = indices.len() as u32;
         let chunk_mesh: ChunkMesh = ChunkMesh::new(vertex_buffer, index_buffer, index_count);
-        self.chunk_meshes.push(chunk_mesh);
+        self.chunk_meshes.insert((cx, cz),chunk_mesh);
+    }
+
+    pub fn remove_chunk(&mut self, cx: i32, cz: i32) {
+        self.chunk_meshes.remove(&(cx, cz));
     }
 
     pub fn update_camera(&mut self, input: &Input, dt: f32) {
@@ -154,16 +158,27 @@ impl Renderer {
 
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, &self.camera_bind_group, &[]);
-        for chunk_mesh in &self.chunk_meshes {
+        for chunk_mesh in self.chunk_meshes.values() {
             pass.set_index_buffer(chunk_mesh.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
             pass.set_vertex_buffer(0, chunk_mesh.vertex_buffer.slice(..));
             pass.draw_indexed(0..chunk_mesh.index_count, 0, 0..1);
-        
         }
         drop(pass);
 
         self.queue.submit([encoder.finish()]);
         self.queue.present(frame);
+    }
+
+    pub fn camera_position(&self) -> glam::Vec3 {
+        self.camera.position
+    }
+
+    pub fn has_chunk(&self, cx: i32, cz: i32) -> bool {
+        self.chunk_meshes.contains_key(&(cx, cz))
+    }
+
+    pub fn loaded_chunks(&self) -> Vec<(i32, i32)> {
+        self.chunk_meshes.keys().copied().collect()
     }
 }
 
