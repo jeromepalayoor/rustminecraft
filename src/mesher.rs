@@ -3,7 +3,6 @@ use crate::{block::{BlockId, BlockInfo, Blocks}, chunk::{Chunk, HEIGHT, WIDTH}, 
 pub fn build_mesh(chunk: &Chunk, blocks: &Blocks) -> (Vec<Vertex>, Vec<u32>) {
     let mut vertices: Vec<Vertex> = Vec::new();
     let mut indices: Vec<u32> = Vec::new();
-    let mut solid_count: i32 = 0;
     for x in 0..WIDTH {
         for z in 0..WIDTH {
             for y in 0..HEIGHT {
@@ -12,7 +11,6 @@ pub fn build_mesh(chunk: &Chunk, blocks: &Blocks) -> (Vec<Vertex>, Vec<u32>) {
                 if !info.solid {
                     continue;
                 }
-                solid_count += 1;
                 if !blocks.get(chunk.get(x as i32, y as i32 + 1, z as i32)).solid {
                     let base = vertices.len() as u32;
                     vertices.push(Vertex {position: [x as f32, y as f32 + 1.0, z as f32], colour: info.colour});
