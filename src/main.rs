@@ -1,6 +1,7 @@
 mod renderer;
 mod camera;
 mod input;
+mod block;
 
 use renderer::Renderer;
 use std::sync::Arc;
