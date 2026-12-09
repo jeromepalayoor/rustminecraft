@@ -3,12 +3,16 @@ use winit::window::Window;
 use wgpu::util::DeviceExt;
 use crate::camera::camera_matrix;
 
-const INDICES: &[u16] = &[0, 1, 2, 2, 1, 3];
+const INDICES: &[u16] = &[0, 1, 2, 2, 1, 3, 2, 3, 4, 4, 3, 5, 4, 5, 6, 6, 5, 7, 6, 7, 0, 0, 7, 1, 6, 0, 4, 4, 0, 2, 5, 3, 7, 7, 3, 1];
 const VERTICES: &[Vertex] = &[
-    Vertex {position: [-0.5, 0.5, 0.0], colour: [1.0, 0.0, 0.0]},
-    Vertex {position: [-0.5, -0.5, 0.0], colour: [0.0, 1.0, 0.0]},
-    Vertex {position: [0.5, 0.5, 0.0], colour: [0.0, 0.0, 1.0]},
-    Vertex {position: [0.5, -0.5, 0.0], colour: [0.0, 0.0, 0.0]},
+    Vertex {position: [-0.5, 0.5, 0.5], colour: [1.0, 0.0, 0.0]},
+    Vertex {position: [-0.5, -0.5, 0.5], colour: [0.0, 1.0, 0.0]},
+    Vertex {position: [0.5, 0.5, 0.5], colour: [0.0, 0.0, 1.0]},
+    Vertex {position: [0.5, -0.5, 0.5], colour: [0.0, 0.0, 0.0]},
+    Vertex {position: [0.5, 0.5, -0.5], colour: [0.0, 0.5, 0.5]},
+    Vertex {position: [0.5, -0.5, -0.5], colour: [0.5, 0.5, 0.0]},
+    Vertex {position: [-0.5, 0.5, -0.5], colour: [0.5, 0.0, 0.5]},
+    Vertex {position: [-0.5, -0.5, -0.5], colour: [1.0, 1.0, 1.0]},
     ];
 
 #[repr(C)]
@@ -139,7 +143,7 @@ impl Renderer {
         pass.set_index_buffer(self.index_buffer.slice(..), wgpu::IndexFormat::Uint16);
         pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
         pass.set_bind_group(0, &self.camera_bind_group, &[]);
-        pass.draw_indexed(0..6, 0, 0..1);
+        pass.draw_indexed(0..INDICES.len() as u32, 0, 0..1);
         drop(pass);
 
         self.queue.submit([encoder.finish()]);
