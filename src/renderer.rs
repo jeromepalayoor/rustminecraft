@@ -3,6 +3,19 @@ use winit::window::Window;
 use wgpu::util::DeviceExt;
 
 const INDICES: &[u16] = &[0, 1, 2, 2, 1, 3];
+const VERTICES: &[Vertex] = &[
+    Vertex {position: [-0.5, 0.5, 0.0], colour: [1.0, 0.0, 0.0]},
+    Vertex {position: [-0.5, -0.5, 0.0], colour: [0.0, 1.0, 0.0]},
+    Vertex {position: [0.5, 0.5, 0.0], colour: [0.0, 0.0, 1.0]},
+    Vertex {position: [0.5, -0.5, 0.0], colour: [0.0, 0.0, 0.0]},
+    ];
+
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+struct Vertex {
+    position: [f32; 3],
+    colour: [f32; 3],
+}
 
 pub struct Renderer {
     surface: wgpu::Surface<'static>,
@@ -11,6 +24,7 @@ pub struct Renderer {
     config: wgpu::SurfaceConfiguration,
     pipeline: wgpu::RenderPipeline,
     index_buffer: wgpu::Buffer,
+    vertex_buffer: wgpu::Buffer,
 }
 
 impl Renderer {
@@ -30,6 +44,12 @@ impl Renderer {
         let config = surface.get_default_config(&adapter, size.width, size.height).unwrap();
         surface.configure(&device, &config);
         let shader = device.create_shader_module(wgpu::include_wgsl!("shader.wgsl"));
+        let attributes = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3];
+        let vertex_layout = wgpu::VertexBufferLayout {
+            array_stride: size_of::<Vertex>() as u64,
+            step_mode: wgpu::VertexStepMode::Vertex,
+            attributes: &attributes,
+        };
         let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: None,
             layout: None,
@@ -37,7 +57,7 @@ impl Renderer {
                 module: &shader,
                 entry_point: Some("vertex"),
                 compilation_options: Default::default(),
-                buffers: &[],
+                buffers: &[Some(vertex_layout)],
             },
             primitive: wgpu::PrimitiveState {
                 cull_mode: Some(wgpu::Face::Back),
@@ -59,7 +79,12 @@ impl Renderer {
             contents: bytemuck::cast_slice(INDICES),
             usage: wgpu::BufferUsages::INDEX,
         });
-        Self { surface, device, queue, config, pipeline, index_buffer }
+        let vertex_buffer: wgpu::Buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: None,
+            contents: bytemuck::cast_slice(VERTICES),
+            usage: wgpu::BufferUsages::VERTEX,
+        });
+        Self { surface, device, queue, config, pipeline, index_buffer, vertex_buffer }
     }
 
     pub fn resize(&mut self, width: u32, height: u32) {
@@ -93,6 +118,7 @@ impl Renderer {
 
         pass.set_pipeline(&self.pipeline);
         pass.set_index_buffer(self.index_buffer.slice(..), wgpu::IndexFormat::Uint16);
+        pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
         pass.draw_indexed(0..6, 0, 0..1);
         drop(pass);
 
