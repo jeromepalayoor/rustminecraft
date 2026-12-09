@@ -7,6 +7,7 @@ mod vertex;
 mod mesher;
 mod world;
 mod noise;
+mod textures;
 
 use renderer::Renderer;
 use std::sync::Arc;
@@ -19,6 +20,7 @@ use winit::window::{Window, WindowId, CursorGrabMode};
 use crate::block::Blocks;
 use crate::chunk::{Chunk, WIDTH, RENDER_DISTANCE};
 use crate::input::Input;
+use crate::textures::Atlas;
 use crate::world::World;
 
 #[derive(Default)]
@@ -39,8 +41,9 @@ impl ApplicationHandler for App {
             .with_inner_size(winit::dpi::LogicalSize::new(1280, 720));
         let window = Arc::new(event_loop.create_window(attributes).unwrap());
         set_mouse_capture(&window, false);
-        let renderer = Renderer::new(window.clone());
-        self.blocks = Blocks::new();
+        let atlas = Atlas::load();
+        let renderer = Renderer::new(window.clone(), &atlas);
+        self.blocks = Blocks::new(&atlas);
         self.world = World::new();
         self.renderer = Some(renderer);
         window.request_redraw();

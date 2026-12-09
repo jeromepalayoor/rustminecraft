@@ -1,3 +1,5 @@
+use crate::textures::Atlas;
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct BlockId(pub u16);
 
@@ -11,28 +13,28 @@ pub const SNOW: BlockId = BlockId(6);
 
 pub struct BlockInfo {
     pub name: &'static str,
-    pub colour: [f32; 3],
     pub solid: bool,
+    pub top: [f32; 4],
+    pub side: [f32; 4],
+    pub bottom: [f32; 4],
 }
 
+#[derive(Default)]
 pub struct Blocks {
     infos: Vec<BlockInfo>,
 }
 
-impl Default for Blocks {
-    fn default() -> Self { Self::new() }
-}
-
 impl Blocks {
-    pub fn new() -> Self {
+    pub fn new(atlas: &Atlas) -> Self {
+        let tex = |name: &str| atlas.uvs[name];
         let mut infos = Vec::new();
-        infos.push(BlockInfo { name: "air", colour: [0.0, 0.0, 0.0], solid: false });
-        infos.push(BlockInfo { name: "stone", colour: [0.5, 0.5, 0.5], solid: true });
-        infos.push(BlockInfo { name: "dirt", colour: [0.4, 0.27, 0.15], solid: true });
-        infos.push(BlockInfo { name: "grass", colour: [0.13, 0.5, 0.17], solid: true });
-        infos.push(BlockInfo { name: "water", colour: [0.03, 0.15, 0.50], solid: true });
-        infos.push(BlockInfo { name: "sand", colour: [0.55, 0.47, 0.25], solid: true });
-        infos.push(BlockInfo { name: "snow", colour: [0.85, 0.88, 0.92], solid: true });
+        infos.push(BlockInfo { name: "air", solid: false, top: [0.0; 4], side: [0.0; 4], bottom: [0.0; 4] });
+        infos.push(BlockInfo { name: "stone", solid: true, top: tex("grass_top"), side: tex("grass_side"), bottom: tex("grass_top") });
+        infos.push(BlockInfo { name: "dirt", solid: true, top: tex("dirt"), side: tex("dirt"), bottom: tex("dirt") });
+        infos.push(BlockInfo { name: "grass", solid: true, top: tex("grass_top"), side: tex("grass_side"), bottom: tex("dirt") });
+        infos.push(BlockInfo { name: "water", solid: true, top: tex("grass_top"), side: tex("grass_side"), bottom: tex("grass_top") });
+        infos.push(BlockInfo { name: "sand", solid: true, top: tex("grass_top"), side: tex("grass_side"), bottom: tex("grass_top") });
+        infos.push(BlockInfo { name: "snow", solid: true, top: tex("grass_top"), side: tex("grass_side"), bottom: tex("grass_top") });
         Self { infos }
     }
 

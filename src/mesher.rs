@@ -1,4 +1,16 @@
-use crate::{block::{BlockId, BlockInfo, Blocks}, chunk::{Chunk, HEIGHT, WIDTH}, vertex::Vertex, world::World};
+use crate::{block::{BlockId, BlockInfo, Blocks}, chunk::{Chunk, HEIGHT, WIDTH}, noise, vertex::Vertex, world::World};
+
+const UV_DEFAULT: [[f32; 2]; 4] = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]];
+const UV_POS_Z: [[f32; 2]; 4] = [[0.0, 1.0], [1.0, 1.0], [0.0, 0.0], [1.0, 0.0]];
+const UV_POS_X: [[f32; 2]; 4] = [[1.0, 1.0], [1.0, 0.0], [0.0, 1.0], [0.0, 0.0]];
+const UV_NEG_X: [[f32; 2]; 4] = [[0.0, 1.0], [0.0, 0.0], [1.0, 1.0], [1.0, 0.0]];
+const UV_NEG_Z: [[f32; 2]; 4] = [[1.0, 1.0], [0.0, 1.0], [1.0, 0.0], [0.0, 0.0]];
+const UV_TOP: [[[f32; 2]; 4]; 4] = [
+    [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]], // 0°
+    [[1.0, 0.0], [1.0, 1.0], [0.0, 0.0], [0.0, 1.0]], // 90°
+    [[1.0, 1.0], [0.0, 1.0], [1.0, 0.0], [0.0, 0.0]], // 180°
+    [[0.0, 1.0], [0.0, 0.0], [1.0, 1.0], [1.0, 0.0]], // 270°
+];
 
 pub fn build_mesh(chunk: &Chunk, world: &World, blocks: &Blocks) -> (Vec<Vertex>, Vec<u32>) {
     let mut vertices: Vec<Vertex> = Vec::new();
@@ -17,12 +29,13 @@ pub fn build_mesh(chunk: &Chunk, world: &World, blocks: &Blocks) -> (Vec<Vertex>
                     continue;
                 }
                 if !blocks.get(chunk.get(lx, ly + 1, lz)).solid {
+                    let rot = (noise::hash(wx, wz, wy as u32) % 4) as usize;
                     add_face(&mut vertices, &mut indices,   [
                         [fx, fy + 1.0, fz],
                         [fx + 1.0, fy + 1.0, fz],
                         [fx, fy + 1.0, fz + 1.0],
                         [fx + 1.0, fy + 1.0, fz + 1.0]
-                    ], info.colour, true);
+                    ], UV_TOP[rot], info.top, 1.0 , true);
                 }
                 if !blocks.get(chunk.get(lx, ly - 1, lz)).solid {
                     add_face(&mut vertices, &mut indices, [
@@ -30,7 +43,7 @@ pub fn build_mesh(chunk: &Chunk, world: &World, blocks: &Blocks) -> (Vec<Vertex>
                         [fx + 1.0, fy, fz],
                         [fx, fy, fz + 1.0],
                         [fx + 1.0, fy, fz + 1.0]
-                    ], info.colour.map(|c| c * 0.5), false);
+                    ], UV_DEFAULT, info.bottom, 0.5, false);
                 }
                 if !blocks.get(if x == WIDTH - 1 {world.get_block(wx + 1, wy, wz)} else {chunk.get(lx + 1, ly, lz)}).solid {
                     add_face(&mut vertices, &mut indices, [
@@ -38,7 +51,7 @@ pub fn build_mesh(chunk: &Chunk, world: &World, blocks: &Blocks) -> (Vec<Vertex>
                         [fx + 1.0, fy + 1.0, fz],
                         [fx + 1.0, fy, fz + 1.0],
                         [fx + 1.0, fy + 1.0, fz + 1.0]
-                    ], info.colour.map(|c| c * 0.6), false);
+                    ], UV_POS_X, info.side, 0.6, false);
                 }
                 if !blocks.get(if x == 0 {world.get_block(wx - 1, wy, wz)} else {chunk.get(lx - 1, ly, lz)}).solid {
                     add_face(&mut vertices, &mut indices, [
@@ -46,7 +59,7 @@ pub fn build_mesh(chunk: &Chunk, world: &World, blocks: &Blocks) -> (Vec<Vertex>
                         [fx, fy + 1.0, fz],
                         [fx, fy, fz + 1.0],
                         [fx, fy + 1.0, fz + 1.0]
-                    ], info.colour.map(|c| c * 0.6), true);
+                    ], UV_NEG_X, info.side, 0.6, true);
                 }
                 if !blocks.get(if z == WIDTH - 1 {world.get_block(wx, wy, wz + 1)} else {chunk.get(lx, ly, lz + 1)}).solid {
                     add_face(&mut vertices, &mut indices, [
@@ -54,7 +67,7 @@ pub fn build_mesh(chunk: &Chunk, world: &World, blocks: &Blocks) -> (Vec<Vertex>
                         [fx + 1.0, fy, fz + 1.0],
                         [fx, fy + 1.0, fz + 1.0],
                         [fx + 1.0, fy + 1.0, fz + 1.0]
-                    ], info.colour.map(|c| c * 0.8), false);
+                    ], UV_POS_Z, info.side, 0.8, false);
                 }
                 if !blocks.get(if z == 0 {world.get_block(wx, wy, wz - 1)} else {chunk.get(lx, ly, lz - 1)}).solid {
                     add_face(&mut vertices, &mut indices, [
@@ -62,7 +75,7 @@ pub fn build_mesh(chunk: &Chunk, world: &World, blocks: &Blocks) -> (Vec<Vertex>
                         [fx + 1.0, fy, fz],
                         [fx, fy + 1.0, fz],
                         [fx + 1.0, fy + 1.0, fz]
-                    ], info.colour.map(|c| c * 0.8), true);
+                    ], UV_NEG_Z, info.side,  0.8, true);
                 }
             }
         }
@@ -70,12 +83,13 @@ pub fn build_mesh(chunk: &Chunk, world: &World, blocks: &Blocks) -> (Vec<Vertex>
     (vertices, indices)
 }
 
-fn add_face(vertices: &mut Vec<Vertex>, indices: &mut Vec<u32>, corners: [[f32; 3]; 4], colour: [f32; 3], flip: bool) {
+fn add_face(vertices: &mut Vec<Vertex>, indices: &mut Vec<u32>, corners: [[f32; 3]; 4], local: [[f32; 2]; 4], uv: [f32; 4], shade: f32, flip: bool) {
     let base = vertices.len() as u32;
-    vertices.push(Vertex {position: corners[0], colour});
-    vertices.push(Vertex {position: corners[1], colour});
-    vertices.push(Vertex {position: corners[2], colour});
-    vertices.push(Vertex {position: corners[3], colour});
+    for i in 0..4 {
+        let u = uv[0] + local[i][0] * (uv[2] - uv[0]);
+        let v = uv[1] + local[i][1] * (uv[3] - uv[1]);
+        vertices.push(Vertex { position: corners[i], colour: [shade, shade, shade], uv: [u, v] });
+    }
     if flip {
         indices.push(base + 2);
         indices.push(base + 1);

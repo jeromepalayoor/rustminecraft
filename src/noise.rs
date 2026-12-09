@@ -1,4 +1,4 @@
-fn hash(x: i32, z: i32, seed: u32) -> u32 {
+pub fn hash(x: i32, z: i32, seed: u32) -> u32 {
     let mut h = seed;
     h ^= (x as u32).wrapping_mul(0xB37CA94F);
     h ^= (z as u32).wrapping_mul(0x82CBEF83);
