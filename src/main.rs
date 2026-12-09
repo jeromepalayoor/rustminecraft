@@ -6,7 +6,7 @@ use renderer::Renderer;
 use std::sync::Arc;
 use std::time::Instant;
 use winit::application::ApplicationHandler;
-use winit::event::{ElementState, MouseButton, WindowEvent};
+use winit::event::{DeviceEvent, DeviceId, ElementState, MouseButton, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, EventLoop};
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{Window, WindowId, CursorGrabMode};
@@ -80,6 +80,8 @@ impl ApplicationHandler for App {
                     };
                     self.last_frame = Some(now);
                     renderer.update_camera(&self.input, dt);
+                    self.input.mouse_dx = 0.0;
+                    self.input.mouse_dy = 0.0;
                     renderer.draw();
                 }
                 if let Some(window) = &self.window {
@@ -93,6 +95,18 @@ impl ApplicationHandler for App {
                         self.captured = false;
                     }
                     self.input = Input::default();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn device_event(&mut self, _event_loop: &ActiveEventLoop, _id: DeviceId, event: DeviceEvent) {
+        match event {
+            DeviceEvent::MouseMotion { delta } => {
+                if self.captured {
+                    self.input.mouse_dx += delta.0 as f32;
+                    self.input.mouse_dy += delta.1 as f32;
                 }
             }
             _ => {}

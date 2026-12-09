@@ -6,4 +6,6 @@ pub struct Input {
     pub right: bool,
     pub up: bool,
     pub down: bool,
+    pub mouse_dx: f32,
+    pub mouse_dy: f32,
 }
