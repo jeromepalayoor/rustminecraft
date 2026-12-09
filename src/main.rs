@@ -6,10 +6,10 @@ use renderer::Renderer;
 use std::sync::Arc;
 use std::time::Instant;
 use winit::application::ApplicationHandler;
-use winit::event::{ElementState, WindowEvent};
+use winit::event::{ElementState, MouseButton, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, EventLoop};
 use winit::keyboard::{KeyCode, PhysicalKey};
-use winit::window::{Window, WindowId};
+use winit::window::{Window, WindowId, CursorGrabMode};
 use crate::input::Input;
 
 #[derive(Default)]
@@ -18,6 +18,7 @@ struct App {
     renderer: Option<Renderer>,
     input: Input,
     last_frame: Option<Instant>,
+    captured: bool,
 }
 
 impl ApplicationHandler for App {
@@ -26,6 +27,7 @@ impl ApplicationHandler for App {
             .with_title("Voxel")
             .with_inner_size(winit::dpi::LogicalSize::new(1280, 720));
         let window = Arc::new(event_loop.create_window(attributes).unwrap());
+        set_mouse_capture(&window, false);
         self.renderer = Some(Renderer::new(window.clone()));
         window.request_redraw();
         self.window = Some(window);
@@ -35,8 +37,12 @@ impl ApplicationHandler for App {
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
             WindowEvent::KeyboardInput { event, .. } => {
-                if event.physical_key == PhysicalKey::Code(KeyCode::Escape) {
-                    event_loop.exit();
+                if event.physical_key == PhysicalKey::Code(KeyCode::Escape) && event.state == ElementState::Pressed {
+                    if let Some(window) = &self.window {
+                        self.captured = false;
+                        self.input = Input::default();
+                        set_mouse_capture(window, false);
+                    }
                 }
                 let pressed: bool = event.state == ElementState::Pressed;
                 if let PhysicalKey::Code(key) = event.physical_key {
@@ -49,7 +55,15 @@ impl ApplicationHandler for App {
                         KeyCode::ShiftLeft => &mut self.input.down,
                         _ => return,
                     };
-                    *flag = pressed;
+                    *flag = pressed && self.captured;
+                }
+            }
+            WindowEvent::MouseInput { state, button, .. } => {
+                if state == ElementState::Pressed && button == MouseButton::Left && !self.captured{
+                    if let Some(window) = &self.window {
+                        self.captured = true;
+                        set_mouse_capture(window, true);
+                    }
                 }
             }
             WindowEvent::Resized(size) => {
@@ -72,9 +86,24 @@ impl ApplicationHandler for App {
                     window.request_redraw();
                 }
             }
+            WindowEvent::Focused(focused) => {
+                if !focused {
+                    if let Some(window) = &self.window {
+                        set_mouse_capture(window, false);
+                        self.captured = false;
+                    }
+                    self.input = Input::default();
+                }
+            }
             _ => {}
         }
     }
+}
+
+fn set_mouse_capture(window: &Window, capture: bool) {
+    let mode = if capture { CursorGrabMode::Confined } else { CursorGrabMode::None };
+    let _ = window.set_cursor_grab(mode);
+    window.set_cursor_visible(!capture);
 }
 
 fn main() {
