@@ -13,7 +13,7 @@ pub struct Camera {
 
 impl Camera {
     pub fn new() -> Camera {
-        Self {position: Vec3::new(1.5, 1.5, 6.0), yaw: -PI/2.0, pitch: 0.0}
+        Self {position: Vec3::new(8.0, 20.0, 30.0), yaw: -PI/2.0, pitch: 0.0}
     }
 
     pub fn matrix(&self, aspect: f32) -> Mat4 {
@@ -29,7 +29,7 @@ impl Camera {
         let forward: Vec3 = Vec3::new(self.yaw.cos(), 0.0, self.yaw.sin());
         let right: Vec3 = forward.cross(Vec3::Y);
         let up: Vec3 = Vec3::Y;
-        let speed: f32 = 3.0 * dt;
+        let speed: f32 = 10.0 * dt;
         if input.forward {
             self.position += forward * speed;
         }

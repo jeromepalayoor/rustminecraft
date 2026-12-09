@@ -1,26 +1,7 @@
 use std::sync::Arc;
 use winit::window::Window;
 use wgpu::util::DeviceExt;
-use crate::{camera::Camera, input::Input};
-
-const INDICES: &[u16] = &[0, 1, 2, 2, 1, 3, 2, 3, 4, 4, 3, 5, 4, 5, 6, 6, 5, 7, 6, 7, 0, 0, 7, 1, 6, 0, 4, 4, 0, 2, 5, 3, 7, 7, 3, 1];
-const VERTICES: &[Vertex] = &[
-    Vertex {position: [-0.5, 0.5, 0.5], colour: [1.0, 0.0, 0.0]},
-    Vertex {position: [-0.5, -0.5, 0.5], colour: [0.0, 1.0, 0.0]},
-    Vertex {position: [0.5, 0.5, 0.5], colour: [0.0, 0.0, 1.0]},
-    Vertex {position: [0.5, -0.5, 0.5], colour: [0.0, 0.0, 0.0]},
-    Vertex {position: [0.5, 0.5, -0.5], colour: [0.0, 0.5, 0.5]},
-    Vertex {position: [0.5, -0.5, -0.5], colour: [0.5, 0.5, 0.0]},
-    Vertex {position: [-0.5, 0.5, -0.5], colour: [0.5, 0.0, 0.5]},
-    Vertex {position: [-0.5, -0.5, -0.5], colour: [1.0, 1.0, 1.0]},
-    ];
-
-#[repr(C)]
-#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-struct Vertex {
-    position: [f32; 3],
-    colour: [f32; 3],
-}
+use crate::{block::Blocks, camera::Camera, chunk::Chunk, input::Input, mesher, vertex::Vertex};
 
 pub struct Renderer {
     surface: wgpu::Surface<'static>,
@@ -34,6 +15,7 @@ pub struct Renderer {
     camera_bind_group: wgpu::BindGroup,
     depth_view: wgpu::TextureView,
     camera: Camera,
+    index_count: u32,
 }
 
 impl Renderer {
@@ -89,14 +71,17 @@ impl Renderer {
             multiview_mask: None,
             cache: None,
         });
+        let chunk: Chunk = Chunk::new();
+        let blocks: Blocks = Blocks::new();
+        let (vertices, indices) =  mesher::build_mesh(&chunk, &blocks);
         let index_buffer: wgpu::Buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: None,
-            contents: bytemuck::cast_slice(INDICES),
+            contents: bytemuck::cast_slice(&indices),
             usage: wgpu::BufferUsages::INDEX,
         });
         let vertex_buffer: wgpu::Buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: None,
-            contents: bytemuck::cast_slice(VERTICES),
+            contents: bytemuck::cast_slice(&vertices),
             usage: wgpu::BufferUsages::VERTEX,
         });
         let camera: Camera = Camera::new();
@@ -115,7 +100,10 @@ impl Renderer {
             }],
         });
         let depth_view: wgpu::TextureView = create_depth_view(&device, config.width, config.height);
-        Self { surface, device, queue, config, pipeline, index_buffer, vertex_buffer, camera_buffer, camera_bind_group, depth_view, camera }
+        let index_count: u32 = indices.len() as u32;
+        Self { surface, device, queue, config, pipeline,
+            index_buffer, vertex_buffer, camera_buffer,
+            camera_bind_group, depth_view, camera, index_count}
     }
 
     pub fn update_camera(&mut self, input: &Input, dt: f32) {
@@ -165,10 +153,10 @@ impl Renderer {
         });
 
         pass.set_pipeline(&self.pipeline);
-        pass.set_index_buffer(self.index_buffer.slice(..), wgpu::IndexFormat::Uint16);
+        pass.set_index_buffer(self.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
         pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
         pass.set_bind_group(0, &self.camera_bind_group, &[]);
-        pass.draw_indexed(0..INDICES.len() as u32, 0, 0..1);
+        pass.draw_indexed(0..self.index_count, 0, 0..1);
         drop(pass);
 
         self.queue.submit([encoder.finish()]);

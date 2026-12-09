@@ -2,6 +2,9 @@ mod renderer;
 mod camera;
 mod input;
 mod block;
+mod chunk;
+mod vertex;
+mod mesher;
 
 use renderer::Renderer;
 use std::sync::Arc;
