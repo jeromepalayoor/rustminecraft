@@ -29,7 +29,7 @@ impl Camera {
         let forward: Vec3 = Vec3::new(self.yaw.cos(), 0.0, self.yaw.sin());
         let right: Vec3 = forward.cross(Vec3::Y);
         let up: Vec3 = Vec3::Y;
-        let speed: f32 = 10.0 * dt;
+        let speed: f32 = 100.0 * dt;
         if input.forward {
             self.position += forward * speed;
         }
