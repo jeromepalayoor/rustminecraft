@@ -1,4 +1,5 @@
 mod renderer;
+mod camera;
 
 use renderer::Renderer;
 use std::sync::Arc;

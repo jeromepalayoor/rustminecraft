@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use winit::window::Window;
 use wgpu::util::DeviceExt;
+use crate::camera::camera_matrix;
 
 const INDICES: &[u16] = &[0, 1, 2, 2, 1, 3];
 const VERTICES: &[Vertex] = &[
@@ -25,6 +26,8 @@ pub struct Renderer {
     pipeline: wgpu::RenderPipeline,
     index_buffer: wgpu::Buffer,
     vertex_buffer: wgpu::Buffer,
+    camera_buffer: wgpu::Buffer,
+    camera_bind_group: wgpu::BindGroup,
 }
 
 impl Renderer {
@@ -84,7 +87,21 @@ impl Renderer {
             contents: bytemuck::cast_slice(VERTICES),
             usage: wgpu::BufferUsages::VERTEX,
         });
-        Self { surface, device, queue, config, pipeline, index_buffer, vertex_buffer }
+        let matrix: glam::prelude::Mat4 = camera_matrix((config.width as f32) / (config.height as f32));
+        let camera_buffer: wgpu::Buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: None,
+            contents: bytemuck::cast_slice(&matrix.to_cols_array()),
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        });
+        let camera_bind_group: wgpu::BindGroup = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: None,
+            layout: &pipeline.get_bind_group_layout(0),
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: camera_buffer.as_entire_binding(),
+            }],
+        });
+        Self { surface, device, queue, config, pipeline, index_buffer, vertex_buffer, camera_buffer, camera_bind_group }
     }
 
     pub fn resize(&mut self, width: u32, height: u32) {
@@ -92,6 +109,8 @@ impl Renderer {
             self.config.width = width;
             self.config.height = height;
             self.surface.configure(&self.device, &self.config);
+            let matrix: glam::prelude::Mat4 = camera_matrix((width as f32) / (height as f32));
+            self.queue.write_buffer(&self.camera_buffer, 0, bytemuck::cast_slice(&matrix.to_cols_array()));
         }
     }
 
@@ -119,6 +138,7 @@ impl Renderer {
         pass.set_pipeline(&self.pipeline);
         pass.set_index_buffer(self.index_buffer.slice(..), wgpu::IndexFormat::Uint16);
         pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
+        pass.set_bind_group(0, &self.camera_bind_group, &[]);
         pass.draw_indexed(0..6, 0, 0..1);
         drop(pass);
 
