@@ -10,6 +10,9 @@ pub const GRASS: BlockId = BlockId(3);
 pub const WATER: BlockId = BlockId(4);
 pub const SAND: BlockId = BlockId(5);
 pub const SNOW: BlockId = BlockId(6);
+pub const LOG: BlockId = BlockId(7);
+pub const LEAVES: BlockId = BlockId(8);
+pub const CACTUS: BlockId = BlockId(9);
 
 #[allow(dead_code)]
 pub struct BlockInfo {
@@ -37,6 +40,9 @@ impl Blocks {
         infos.push(BlockInfo { name: "water", solid: true, collidable: false, top: tex("water"), side: tex("water"), bottom: tex("water") });
         infos.push(BlockInfo { name: "sand", solid: true, collidable: true, top: tex("sand"), side: tex("sand"), bottom: tex("sand") });
         infos.push(BlockInfo { name: "snow", solid: true, collidable: true, top: tex("snow"), side: tex("snow"), bottom: tex("snow") });
+        infos.push(BlockInfo { name: "log", solid: true, collidable: true, top: tex("log_top"), side: tex("log"), bottom: tex("log_top") });
+        infos.push(BlockInfo { name: "leaves", solid: true, collidable: true, top: tex("leaves"), side: tex("leaves"), bottom: tex("leaves") });
+        infos.push(BlockInfo { name: "cactus", solid: true, collidable: true, top: tex("cactus_top"), side: tex("cactus"), bottom: tex("cactus_top") });
         Self { infos }
     }
 

@@ -3,7 +3,7 @@ use glam::Vec3;
 use crate::{block::Blocks, input::Input, world::World};
 
 const GRAVITY: f32 = 30.0;
-const FRICTION: f32 = 5.0;
+const FRICTION: f32 = 8.0;
 const WALK_SPEED: f32 = 10.0;
 const SPRINT_SPEED: f32 = 20.0;
 const FLY_SPEED: f32 = 50.0;
@@ -19,7 +19,7 @@ pub struct Player {
 
 impl Player {
     pub fn new() -> Player {
-        let position: Vec3 = Vec3::new(0.0, 100.0, 0.0);
+        let position: Vec3 = Vec3::new(0.0, 340.0, 0.0);
         let velocity: Vec3 = Vec3::ZERO;
         let on_ground: bool = true;
         let is_flying: bool = false;

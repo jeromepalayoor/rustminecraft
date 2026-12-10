@@ -9,6 +9,7 @@ mod world;
 mod noise;
 mod textures;
 mod player;
+mod biome;
 
 use renderer::Renderer;
 use std::sync::Arc;

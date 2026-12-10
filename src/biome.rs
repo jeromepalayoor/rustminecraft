@@ -1,0 +1,44 @@
+use crate::block::{self, BlockId};
+use crate::noise::fbm;
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Biome {
+    Plains,
+    Forest,
+    Jungle,
+    Desert,
+    Snowy,
+}
+
+pub struct BiomeInfo {
+    pub surface: BlockId,
+    pub filler: BlockId,
+    pub tree_chance: u32,
+    pub tree_height: usize,
+}
+
+impl Biome {
+    pub fn info(self) -> BiomeInfo {
+        match self {
+            Biome::Plains => BiomeInfo { surface: block::GRASS, filler: block::DIRT, tree_chance: 5,  tree_height: 5 },
+            Biome::Forest => BiomeInfo { surface: block::GRASS, filler: block::DIRT, tree_chance: 30, tree_height: 5 },
+            Biome::Jungle => BiomeInfo { surface: block::GRASS, filler: block::DIRT, tree_chance: 50, tree_height: 7 },
+            Biome::Desert => BiomeInfo { surface: block::SAND,  filler: block::SAND, tree_chance: 0,  tree_height: 0 },
+            Biome::Snowy  => BiomeInfo { surface: block::SNOW,  filler: block::SNOW, tree_chance: 1,  tree_height: 0 },
+        }
+    }
+}
+
+pub fn biome_at(wx: i32, wz: i32) -> Biome {
+    let temperature = fbm(wx as f32 * 0.002, wz as f32 * 0.002, 8725524, 3);
+    let humidity = fbm(wx as f32 * 0.002, wz as f32 * 0.002, 3241478, 3);
+    if temperature < -0.12 {
+        Biome::Snowy
+    } else if temperature > 0.12 {
+        if humidity < 0.0 { Biome::Desert } else { Biome::Jungle }
+    } else if humidity < 0.0 {
+        Biome::Plains
+    } else {
+        Biome::Forest
+    }
+}

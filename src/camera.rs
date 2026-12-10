@@ -4,7 +4,7 @@ use glam::{Mat4, Vec3};
 use crate::input::Input;
 
 const SENSITIVITY: f32 = 0.002;
-const EYE_HEIGHT: f32 = 1.9;
+const EYE_HEIGHT: f32 = 1.6;
 
 pub struct Camera {
     pub position: Vec3,
