@@ -3,7 +3,10 @@ use glam::Vec3;
 use crate::{block::Blocks, input::Input, world::World};
 
 const GRAVITY: f32 = 30.0;
-// const FRICTION: f32 = 10.0;
+const FRICTION: f32 = 5.0;
+const WALK_SPEED: f32 = 10.0;
+const SPRINT_SPEED: f32 = 20.0;
+const FLY_SPEED: f32 = 50.0;
 const JUMP_SPEED: f32 = 8.7;
 
 #[derive(Default)]
@@ -24,30 +27,31 @@ impl Player {
     }
 
     pub fn update(&mut self, input: &Input, yaw: f32, dt: f32, world: &World, blocks: &Blocks) {
-        let mut delta = Vec3::ZERO;
+        let mut delta: Vec3 = Vec3::ZERO;
         let forward: Vec3 = Vec3::new(yaw.cos(), 0.0, yaw.sin());
         let right: Vec3 = forward.cross(Vec3::Y);
+        let mut dir: Vec3 = Vec3::ZERO;
         let up: Vec3 = Vec3::Y;
-        let speed: f32 = 10.0 * dt;
+        let speed: f32 = if self.is_flying {FLY_SPEED} else if input.sprint {SPRINT_SPEED} else {WALK_SPEED};
         if input.forward {
-            delta += forward * speed;
+            dir += forward;
         }
         if input.back {
-            delta -= forward * speed;
+            dir -= forward;
         }
         if input.right {
-            delta += right * speed;
+            dir += right;
         }
         if input.left {
-            delta -= right * speed;
+            dir -= right;
         }
         if self.is_flying {
             self.velocity.y = 0.0;
             if input.up {
-                delta += up * speed;
+                delta += up * speed * dt;
             }
             if input.down {
-                delta -= up * speed;
+                delta -= up * speed * dt;
             }
         } 
         else {
@@ -58,7 +62,12 @@ impl Player {
             self.velocity.y -= GRAVITY * dt;
             delta.y += self.velocity.y * dt;
         }
-        let mut new_pos = self.position;
+        let target: Vec3 = dir.normalize_or_zero() * speed;
+        self.velocity.x += (target.x - self.velocity.x) * (FRICTION * dt).min(1.0);
+        self.velocity.z += (target.z - self.velocity.z) * (FRICTION * dt).min(1.0);
+        delta.x = self.velocity.x * dt;
+        delta.z = self.velocity.z * dt;
+        let mut new_pos: Vec3 = self.position;
         new_pos.y += delta.y;
         if Player::check_collide(new_pos, world, blocks) {
             if self.velocity.y < 0.0 {

@@ -8,4 +8,5 @@ pub struct Input {
     pub down: bool,
     pub mouse_dx: f32,
     pub mouse_dy: f32,
+    pub sprint: bool,
 }

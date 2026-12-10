@@ -77,6 +77,7 @@ impl ApplicationHandler for App {
                         KeyCode::KeyD => &mut self.input.right,
                         KeyCode::Space => &mut self.input.up,
                         KeyCode::ShiftLeft => &mut self.input.down,
+                        KeyCode::ControlLeft => &mut self.input.sprint,
                         _ => return,
                     };
                     *flag = pressed && self.mouse_captured;
