@@ -15,6 +15,7 @@ pub const SNOW: BlockId = BlockId(6);
 pub struct BlockInfo {
     pub name: &'static str,
     pub solid: bool,
+    pub collidable: bool,
     pub top: [f32; 4],
     pub side: [f32; 4],
     pub bottom: [f32; 4],
@@ -29,13 +30,13 @@ impl Blocks {
     pub fn new(atlas: &Atlas) -> Self {
         let tex = |name: &str| atlas.uvs[name];
         let mut infos = Vec::new();
-        infos.push(BlockInfo { name: "air", solid: false, top: [0.0; 4], side: [0.0; 4], bottom: [0.0; 4] });
-        infos.push(BlockInfo { name: "stone", solid: true, top: tex("stone"), side: tex("stone"), bottom: tex("stone") });
-        infos.push(BlockInfo { name: "dirt", solid: true, top: tex("dirt"), side: tex("dirt"), bottom: tex("dirt") });
-        infos.push(BlockInfo { name: "grass", solid: true, top: tex("grass_top"), side: tex("grass_side"), bottom: tex("dirt") });
-        infos.push(BlockInfo { name: "water", solid: true, top: tex("water"), side: tex("water"), bottom: tex("water") });
-        infos.push(BlockInfo { name: "sand", solid: true, top: tex("sand"), side: tex("sand"), bottom: tex("sand") });
-        infos.push(BlockInfo { name: "snow", solid: true, top: tex("snow"), side: tex("snow"), bottom: tex("snow") });
+        infos.push(BlockInfo { name: "air", solid: false, collidable: false, top: [0.0; 4], side: [0.0; 4], bottom: [0.0; 4] });
+        infos.push(BlockInfo { name: "stone", solid: true, collidable: true, top: tex("stone"), side: tex("stone"), bottom: tex("stone") });
+        infos.push(BlockInfo { name: "dirt", solid: true, collidable: true, top: tex("dirt"), side: tex("dirt"), bottom: tex("dirt") });
+        infos.push(BlockInfo { name: "grass", solid: true, collidable: true, top: tex("grass_top"), side: tex("grass_side"), bottom: tex("dirt") });
+        infos.push(BlockInfo { name: "water", solid: true, collidable: false, top: tex("water"), side: tex("water"), bottom: tex("water") });
+        infos.push(BlockInfo { name: "sand", solid: true, collidable: true, top: tex("sand"), side: tex("sand"), bottom: tex("sand") });
+        infos.push(BlockInfo { name: "snow", solid: true, collidable: true, top: tex("snow"), side: tex("snow"), bottom: tex("snow") });
         Self { infos }
     }
 

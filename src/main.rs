@@ -8,6 +8,7 @@ mod mesher;
 mod world;
 mod noise;
 mod textures;
+mod player;
 
 use renderer::Renderer;
 use std::sync::Arc;
@@ -20,6 +21,7 @@ use winit::window::{Window, WindowId, CursorGrabMode};
 use crate::block::Blocks;
 use crate::chunk::{Chunk, WIDTH, RENDER_DISTANCE};
 use crate::input::Input;
+use crate::player::Player;
 use crate::textures::Atlas;
 use crate::world::World;
 
@@ -32,6 +34,7 @@ struct App {
     mouse_captured: bool,
     world: World,
     blocks: Blocks,
+    player: Player,
 }
 
 impl ApplicationHandler for App {
@@ -48,20 +51,24 @@ impl ApplicationHandler for App {
         self.renderer = Some(renderer);
         window.request_redraw();
         self.window = Some(window);
+        self.player = Player::new();
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
             WindowEvent::KeyboardInput { event, .. } => {
-                if event.physical_key == PhysicalKey::Code(KeyCode::Escape) && event.state == ElementState::Pressed {
+                let pressed: bool = event.state == ElementState::Pressed;
+                if event.physical_key == PhysicalKey::Code(KeyCode::Escape) && pressed {
                     if let Some(window) = &self.window {
                         self.mouse_captured = false;
                         self.input = Input::default();
                         set_mouse_capture(window, false);
                     }
                 }
-                let pressed: bool = event.state == ElementState::Pressed;
+                if (event.physical_key == PhysicalKey::Code(KeyCode::KeyP)) && pressed && self.mouse_captured && !event.repeat{
+                    self.player.is_flying = !self.player.is_flying;
+                }
                 if let PhysicalKey::Code(key) = event.physical_key {
                     let flag: &mut bool = match key {
                         KeyCode::KeyW => &mut self.input.forward,
@@ -96,7 +103,7 @@ impl ApplicationHandler for App {
                         None => 0.0,
                     };
                     self.last_frame = Some(now);
-                    renderer.update_camera(&self.input, dt);
+                    renderer.update_camera(&mut &self.input, dt, &mut self.player, &self.world, &self.blocks);
                     update_chunks(renderer, &mut self.world, &mut self.blocks);
                     self.input.mouse_dx = 0.0;
                     self.input.mouse_dy = 0.0;

@@ -1,7 +1,7 @@
 use std::{collections::HashMap, sync::Arc};
 use winit::window::Window;
 use wgpu::util::DeviceExt;
-use crate::{camera::Camera, input::Input, textures::{Atlas, mipmaps}, vertex::Vertex};
+use crate::{block::Blocks, camera::Camera, input::Input, player::Player, textures::{Atlas, mipmaps}, vertex::Vertex, world::World};
 
 pub struct Renderer {
     surface: wgpu::Surface<'static>,
@@ -144,8 +144,9 @@ impl Renderer {
         self.chunk_meshes.remove(&(cx, cz));
     }
 
-    pub fn update_camera(&mut self, input: &Input, dt: f32) {
-        self.camera.update(input, dt);
+    pub fn update_camera(&mut self, input: &mut &Input, dt: f32, player: &mut Player, world: &World, blocks: &Blocks) {
+        player.update(input, self.camera.yaw, dt, world, blocks);
+        self.camera.update(input, player.position);
         let matrix: glam::prelude::Mat4 = self.camera.matrix((self.config.width as f32) / (self.config.height as f32));
         self.queue.write_buffer(&self.camera_buffer, 0, bytemuck::cast_slice(&matrix.to_cols_array()));
     }
