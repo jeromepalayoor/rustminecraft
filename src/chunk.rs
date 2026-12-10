@@ -9,9 +9,9 @@ use crate::terrain::smoothstep;
 pub const WIDTH: usize = 16;   // x and z
 pub const HEIGHT: usize = 384;  // y
 pub const SEA_LEVEL: usize = 60;
-pub const SNOW_LEVEL: usize = 190;
+pub const SNOW_LEVEL: usize = 230;
 pub const RENDER_DISTANCE: i32 = 24;
-pub const SEED: u32 = 25627;
+pub const SEED: u32 = 2473732;
 pub const SNOW_BAND: u32 = 10;
 
 pub struct Chunk {
@@ -154,10 +154,13 @@ fn index(x: usize, y: usize, z: usize) -> usize {
 fn height_at(wx: i32, wz: i32, relief: f32) -> usize {
     let n: f32 = noise::fbm(wx as f32 * 0.0035, wz as f32 * 0.0035, 256249u32.wrapping_mul(SEED), 5);
     let m = noise::fbm(wx as f32 * 0.006, wz as f32 * 0.006, 777555u32.wrapping_mul(SEED), 4);
+    let k = noise::fbm(wx as f32 * 0.03, wz as f32 * 0.03, 555123u32.wrapping_mul(SEED), 3);
     let base: f32 = 70.0 + 50.0 * n;
     let s = smoothstep((n + 0.3) / 0.8);
     let ridge = (1.0 - m.abs() / 0.35).clamp(0.0, 1.0);
+    let c = (1.0 - k.abs() * 2.0).clamp(0.0, 1.0);
+    let crags = c * c;
     let mountain = 120.0 + 170.0 * s + 60.0 * ridge * ridge;
-    let h: f32 = base + (mountain - base) * relief;
+    let h: f32 = base + (mountain - base) * relief + crags * 35.0 * relief;
     h as usize
 }

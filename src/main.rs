@@ -91,6 +91,10 @@ impl ApplicationHandler for App {
                         self.mouse_captured = true;
                         set_mouse_capture(window, true);
                     }
+                } else if state == ElementState::Pressed && button == MouseButton::Left {
+                    self.input.left_click = true;
+                } else if state == ElementState::Pressed && button == MouseButton::Right {
+                    self.input.right_click = true;
                 }
             }
             WindowEvent::Resized(size) => {
@@ -106,10 +110,12 @@ impl ApplicationHandler for App {
                         None => 0.0,
                     };
                     self.last_frame = Some(now);
-                    renderer.update_camera(&mut &self.input, dt, &mut self.player, &self.world, &self.blocks);
+                    renderer.update_camera(&mut &self.input, dt, &mut self.player, &mut self.world, &self.blocks);
                     update_chunks(renderer, &mut self.world, &mut self.blocks);
                     self.input.mouse_dx = 0.0;
                     self.input.mouse_dy = 0.0;
+                    self.input.left_click = false;
+                    self.input.right_click = false;
                     renderer.draw();
                 }
                 if let Some(window) = &self.window {

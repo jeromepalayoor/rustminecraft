@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use crate::{block::{self, BlockId}, chunk::{Chunk, WIDTH}};
+use crate::{block::{self, BlockId}, chunk::{Chunk, HEIGHT, WIDTH}};
 
 #[derive(Default)]
 pub struct World {
@@ -21,6 +21,10 @@ impl World {
         self.chunks.get(&(cx, cz))
     }
 
+    pub fn remove_chunk(&mut self, cx: i32, cz: i32) {
+        self.chunks.remove(&(cx, cz));
+    }
+
     pub fn get_block(&self, wx: i32, wy: i32, wz: i32) -> BlockId {
         let cx = wx.div_euclid(WIDTH as i32);
         let cz = wz.div_euclid(WIDTH as i32);
@@ -32,7 +36,16 @@ impl World {
         }
     }
 
-    pub fn remove_chunk(&mut self, cx: i32, cz: i32) {
-        self.chunks.remove(&(cx, cz));
+    pub fn set_block(&mut self, wx: i32, wy: i32, wz: i32, id: BlockId) {
+        let cx = wx.div_euclid(WIDTH as i32);
+        let cz = wz.div_euclid(WIDTH as i32);
+        let lx = wx.rem_euclid(WIDTH as i32);
+        let lz = wz.rem_euclid(WIDTH as i32);
+        if let Some(chunk) = self.chunks.get_mut(&(cx, cz)) {
+            if wy < 0 || wy >= HEIGHT as i32 {
+                return;
+            }
+            chunk.set(lx as usize, wy as usize, lz as usize, id);
+        }
     }
 }

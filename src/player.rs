@@ -3,9 +3,9 @@ use glam::Vec3;
 use crate::{block::Blocks, input::Input, world::World};
 
 const GRAVITY: f32 = 30.0;
-const FRICTION: f32 = 8.0;
-const WALK_SPEED: f32 = 10.0;
-const SPRINT_SPEED: f32 = 20.0;
+const FRICTION: f32 = 10.0;
+const WALK_SPEED: f32 = 5.0;
+const SPRINT_SPEED: f32 = 10.0;
 const FLY_SPEED: f32 = 50.0;
 const JUMP_SPEED: f32 = 8.7;
 
@@ -69,7 +69,7 @@ impl Player {
         delta.z = self.velocity.z * dt;
         let mut new_pos: Vec3 = self.position;
         new_pos.y += delta.y;
-        if Player::check_collide(new_pos, world, blocks) {
+        if check_collide(new_pos, world, blocks) {
             if self.velocity.y < 0.0 {
                 self.velocity.y = 0.0;
                 self.on_ground = true;
@@ -82,37 +82,38 @@ impl Player {
         }
         let mut new_pos = self.position;
         new_pos.x += delta.x;
-        if Player::check_collide(new_pos, world, blocks) {
+        if check_collide(new_pos, world, blocks) {
             self.velocity.x = 0.0;
         } else {
             self.position.x = new_pos.x;
         }
         let mut new_pos = self.position;
         new_pos.z += delta.z;
-        if Player::check_collide(new_pos, world, blocks) {
+        if check_collide(new_pos, world, blocks) {
             self.velocity.z = 0.0;
         } else {
             self.position.z = new_pos.z;
         }
+        // println!("{:?}, {:?}, {:?}", self.position.x.floor(), self.position.y.floor(), self.position.z.floor());
     }
+}
 
-    fn check_collide (pos: Vec3, world: &World, blocks: &Blocks) -> bool{
-        let min_x: i32 = (pos.x - 0.3).floor() as i32;
-        let min_y: i32 = pos.y.floor() as i32;
-        let min_z: i32 = (pos.z - 0.3).floor() as i32;
-        let max_x: i32 = (pos.x + 0.3 - 0.001).floor() as i32;
-        let max_y: i32 = (pos.y + 1.8 - 0.001).floor() as i32;
-        let max_z: i32 = (pos.z + 0.3 - 0.001).floor() as i32;
-        for x in min_x..=max_x {
-            for z in min_z..=max_z {
-                for y in min_y..=max_y {
-                    let block = blocks.get(world.get_block(x, y, z));
-                    if block.collidable {
-                        return true;
-                    }
+pub fn check_collide (pos: Vec3, world: &World, blocks: &Blocks) -> bool{
+    let min_x: i32 = (pos.x - 0.3).floor() as i32;
+    let min_y: i32 = pos.y.floor() as i32;
+    let min_z: i32 = (pos.z - 0.3).floor() as i32;
+    let max_x: i32 = (pos.x + 0.3 - 0.001).floor() as i32;
+    let max_y: i32 = (pos.y + 1.8 - 0.001).floor() as i32;
+    let max_z: i32 = (pos.z + 0.3 - 0.001).floor() as i32;
+    for x in min_x..=max_x {
+        for z in min_z..=max_z {
+            for y in min_y..=max_y {
+                let block = blocks.get(world.get_block(x, y, z));
+                if block.collidable {
+                    return true;
                 }
             }
         }
-        false
     }
+    false
 }

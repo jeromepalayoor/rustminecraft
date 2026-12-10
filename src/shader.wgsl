@@ -28,3 +28,7 @@ struct VertexOutput {
     let texel = textureSample(atlas, atlas_sampler, in.uv);
     return vec4<f32>(mix(in.colour * texel.rgb, SKY, fog), 1.0);
 }
+
+@fragment fn fragment_line() -> @location(0) vec4<f32> {
+    return vec4<f32>(0.0, 0.0, 0.0, 1.0);
+}

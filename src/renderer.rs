@@ -1,7 +1,7 @@
 use std::{collections::HashMap, sync::Arc};
 use winit::window::Window;
 use wgpu::util::DeviceExt;
-use crate::{block::Blocks, camera::Camera, input::Input, player::Player, textures::{Atlas, mipmaps}, vertex::Vertex, world::World};
+use crate::{block::{self, Blocks}, camera::{Camera, raycast}, chunk::WIDTH, input::Input, mesher, player::{Player, check_collide}, textures::{Atlas, mipmaps}, vertex::Vertex, world::World};
 
 pub struct Renderer {
     surface: wgpu::Surface<'static>,
@@ -14,6 +14,10 @@ pub struct Renderer {
     depth_view: wgpu::TextureView,
     camera: Camera,
     chunk_meshes: HashMap<(i32, i32), ChunkMesh>,
+    target: Option<((i32, i32, i32), (i32, i32, i32))>,
+    line_pipeline: wgpu::RenderPipeline,
+    line_bind_group: wgpu::BindGroup,
+    line_buffer: wgpu::Buffer,
 }
 
 impl Renderer {
@@ -39,6 +43,36 @@ impl Renderer {
             step_mode: wgpu::VertexStepMode::Vertex,
             attributes: &attributes,
         };
+        let line_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: None,
+            layout: None,
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some("vertex"),
+                compilation_options: Default::default(),
+                buffers: &[Some(vertex_layout.clone())],
+            },
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::LineList,
+                ..Default::default()
+            },
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: wgpu::TextureFormat::Depth32Float,
+                depth_write_enabled: Some(true),
+                depth_compare: Some(wgpu::CompareFunction::Less),
+                stencil: Default::default(),
+                bias: Default::default(),
+            }),
+            multisample: Default::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some("fragment_line"),
+                compilation_options: Default::default(),
+                targets: &[Some(config.format.into())],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
         let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: None,
             layout: None,
@@ -105,6 +139,14 @@ impl Renderer {
             contents: bytemuck::cast_slice(&matrix.to_cols_array()),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
+        let line_bind_group: wgpu::BindGroup = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: None,
+            layout: &line_pipeline.get_bind_group_layout(0),
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: camera_buffer.as_entire_binding(),
+            }],
+        });
         let camera_bind_group: wgpu::BindGroup = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: None,
             layout: &pipeline.get_bind_group_layout(0),
@@ -119,9 +161,16 @@ impl Renderer {
                 resource: wgpu::BindingResource::Sampler(&atlas_sampler),
             }],
         });
+        let line_buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: (48 * size_of::<Vertex>()) as u64,
+            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
         let depth_view: wgpu::TextureView = create_depth_view(&device, config.width, config.height);
         Self { surface, device, queue, config, pipeline, camera_buffer, 
-            camera_bind_group, depth_view, camera, chunk_meshes}
+            camera_bind_group, depth_view, camera, chunk_meshes,
+            target: None, line_pipeline, line_bind_group, line_buffer}
     }
 
     pub fn add_chunk(&mut self, vertices: &[Vertex], indices: &[u32], cx: i32, cz: i32) {
@@ -144,9 +193,33 @@ impl Renderer {
         self.chunk_meshes.remove(&(cx, cz));
     }
 
-    pub fn update_camera(&mut self, input: &mut &Input, dt: f32, player: &mut Player, world: &World, blocks: &Blocks) {
+    pub fn update_camera(&mut self, input: &mut &Input, dt: f32, player: &mut Player, world: &mut World, blocks: &Blocks) {
         player.update(input, self.camera.yaw, dt, world, blocks);
         self.camera.update(input, player.position);
+        self.target = raycast(self.camera.position, self.camera.forward(), world, blocks);
+        if let Some((hit, prev)) = self.target {
+            if input.left_click {
+                let (x, y, z) = hit;
+                world.set_block(x, y, z, block::AIR);
+                self.rebuild_around(x, z, world, blocks);
+            } else if input.right_click {
+                let (x, y, z) = prev;
+                let old = world.get_block(x, y, z);
+                world.set_block(x, y, z, block::SNOW);
+                if !check_collide(player.position, world, blocks) {
+                    self.rebuild_around(x, z, world, blocks);
+                } else {
+                    world.set_block(x, y, z, old);
+                }
+            }
+        }
+
+        if let Some((hit, _)) = self.target {
+            let mut vertices = outline_vertices(hit, 0.002);
+            vertices.extend(outline_vertices(hit, 0.003));
+            self.queue.write_buffer(&self.line_buffer, 0, bytemuck::cast_slice(&vertices));
+        }
+        
         let matrix: glam::prelude::Mat4 = self.camera.matrix((self.config.width as f32) / (self.config.height as f32));
         self.queue.write_buffer(&self.camera_buffer, 0, bytemuck::cast_slice(&matrix.to_cols_array()));
     }
@@ -198,6 +271,12 @@ impl Renderer {
             pass.set_vertex_buffer(0, chunk_mesh.vertex_buffer.slice(..));
             pass.draw_indexed(0..chunk_mesh.index_count, 0, 0..1);
         }
+        if self.target.is_some() {
+            pass.set_pipeline(&self.line_pipeline);
+            pass.set_bind_group(0, &self.line_bind_group, &[]);
+            pass.set_vertex_buffer(0, self.line_buffer.slice(..));
+            pass.draw(0..48, 0..1);
+        }
         drop(pass);
 
         self.queue.submit([encoder.finish()]);
@@ -214,6 +293,33 @@ impl Renderer {
 
     pub fn loaded_chunks(&self) -> Vec<(i32, i32)> {
         self.chunk_meshes.keys().copied().collect()
+    }
+
+    fn rebuild_chunk(&mut self, cx: i32, cz: i32, world: &World, blocks: &Blocks) {
+        if let Some(chunk) = world.get_chunk(cx, cz) {
+            let (vertices, indices) = mesher::build_mesh(&chunk, &world, &blocks);
+            self.add_chunk(&vertices, &indices, cx, cz);
+        }
+    }
+        
+    fn rebuild_around(&mut self, x: i32, z: i32, world: &World, blocks: &Blocks) {
+        let cx = x.div_euclid(WIDTH as i32);
+        let cz = z.div_euclid(WIDTH as i32);
+        let lx = x.rem_euclid(WIDTH as i32);
+        let lz = z.rem_euclid(WIDTH as i32);
+        self.rebuild_chunk(cx, cz, world, blocks);
+        if lx == 0 {
+            self.rebuild_chunk(cx - 1, cz, world, blocks);
+        }
+        if lx == WIDTH as i32 - 1 {
+            self.rebuild_chunk(cx + 1, cz, world, blocks);
+        }
+        if lz == 0 {
+            self.rebuild_chunk(cx, cz - 1, world, blocks);
+        }
+        if lz == WIDTH as i32 - 1 {
+            self.rebuild_chunk(cx, cz + 1, world, blocks);
+        }
     }
 }
 
@@ -241,4 +347,38 @@ fn create_depth_view(device: &wgpu::Device, width: u32, height: u32) -> wgpu::Te
         view_formats: &[],
         texture_binding_view_dimension: None,
     }).create_view(&wgpu::TextureViewDescriptor::default())
+}
+
+const EPS: f32 = 0.002;
+const EDGES: [(usize, usize); 12] = [
+    (0, 1), (2, 3), (4, 5), (6, 7),
+    (0, 2), (1, 3), (4, 6), (5, 7),
+    (0, 4), (1, 5), (2, 6), (3, 7),
+];
+
+fn outline_vertices(block: (i32, i32, i32), eps: f32) -> Vec<Vertex> {
+    let lo_x = block.0 as f32 - eps;
+    let hi_x = block.0 as f32 + 1.0 + eps;
+    let lo_y = block.1 as f32 - eps;
+    let hi_y = block.1 as f32 + 1.0 + eps;
+    let lo_z = block.2 as f32 - eps;
+    let hi_z = block.2 as f32 + 1.0 + eps;
+
+    let corners = [
+        [lo_x, lo_y, lo_z],
+        [hi_x, lo_y, lo_z],
+        [lo_x, hi_y, lo_z],
+        [hi_x, hi_y, lo_z],
+        [lo_x, lo_y, hi_z],
+        [hi_x, lo_y, hi_z],
+        [lo_x, hi_y, hi_z],
+        [hi_x, hi_y, hi_z],
+    ];
+
+    let mut vertices = Vec::new();
+    for (a, b) in EDGES {
+        vertices.push(Vertex { position: corners[a], colour: [0.0; 3], uv: [0.0; 2] });
+        vertices.push(Vertex { position: corners[b], colour: [0.0; 3], uv: [0.0; 2] });
+    }
+    vertices
 }
