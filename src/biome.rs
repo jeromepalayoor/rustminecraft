@@ -30,8 +30,8 @@ impl Biome {
 }
 
 pub fn biome_at(wx: i32, wz: i32) -> Biome {
-    let temperature = fbm(wx as f32 * 0.002, wz as f32 * 0.002, 8725524, 3);
-    let humidity = fbm(wx as f32 * 0.002, wz as f32 * 0.002, 3241478, 3);
+    let temperature = fbm(wx as f32 * 0.0005, wz as f32 * 0.0005, 8725524, 3);
+    let humidity = fbm(wx as f32 * 0.0005, wz as f32 * 0.0005, 3241478, 3);
     if temperature < -0.12 {
         Biome::Snowy
     } else if temperature > 0.12 {

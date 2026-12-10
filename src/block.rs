@@ -13,6 +13,7 @@ pub const SNOW: BlockId = BlockId(6);
 pub const LOG: BlockId = BlockId(7);
 pub const LEAVES: BlockId = BlockId(8);
 pub const CACTUS: BlockId = BlockId(9);
+pub const ICE: BlockId = BlockId(10);
 
 #[allow(dead_code)]
 pub struct BlockInfo {
@@ -43,6 +44,7 @@ impl Blocks {
         infos.push(BlockInfo { name: "log", solid: true, collidable: true, top: tex("log_top"), side: tex("log"), bottom: tex("log_top") });
         infos.push(BlockInfo { name: "leaves", solid: true, collidable: true, top: tex("leaves"), side: tex("leaves"), bottom: tex("leaves") });
         infos.push(BlockInfo { name: "cactus", solid: true, collidable: true, top: tex("cactus_top"), side: tex("cactus"), bottom: tex("cactus_top") });
+        infos.push(BlockInfo { name: "ice", solid: true, collidable: true, top: tex("ice"), side: tex("ice"), bottom: tex("ice") });
         Self { infos }
     }
 

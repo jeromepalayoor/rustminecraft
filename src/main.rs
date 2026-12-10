@@ -10,6 +10,7 @@ mod noise;
 mod textures;
 mod player;
 mod biome;
+mod terrain;
 
 use renderer::Renderer;
 use std::sync::Arc;

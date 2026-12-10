@@ -1,12 +1,15 @@
+use crate::biome::Biome;
 use crate::biome::biome_at;
 use crate::block;
 use crate::noise;
 use crate::noise::hash;
+use crate::terrain::relief_at;
+use crate::terrain::smoothstep;
 
 pub const WIDTH: usize = 16;   // x and z
 pub const HEIGHT: usize = 384;  // y
 pub const SEA_LEVEL: usize = 60;
-pub const SNOW_LEVEL: usize = 140;
+pub const SNOW_LEVEL: usize = 190;
 pub const RENDER_DISTANCE: i32 = 24;
 pub const SEED: u32 = 25627;
 pub const SNOW_BAND: u32 = 10;
@@ -22,14 +25,36 @@ impl Chunk {
         let blocks: Vec<block::BlockId> = vec![block::AIR; WIDTH * HEIGHT * WIDTH];
         let mut chunk = Chunk { blocks, cx, cz };
 
+        let mut heights = [[0usize; WIDTH]; WIDTH];
+        let mut biomes = [[Biome::Plains; WIDTH]; WIDTH];
+        let mut reliefs: [[f32; 16]; 16] = [[0f32; WIDTH]; WIDTH];
+
         for x in 0..WIDTH {
             for z in 0..WIDTH {
                 let wx = cx * WIDTH as i32 + x as i32;
                 let wz = cz * WIDTH as i32 + z as i32;
-                let h = height_at(wx, wz);
-                let info = biome_at(wx, wz).info();
-                let surface = if h >= SNOW_LEVEL {
+                reliefs[x][z] = relief_at(wx, wz);
+                heights[x][z] = height_at(wx, wz, reliefs[x][z]);
+                biomes[x][z] = biome_at(wx, wz);
+            }
+        }
+
+        for x in 0..WIDTH {
+            for z in 0..WIDTH {
+                let wx = cx * WIDTH as i32 + x as i32;
+                let wz = cz * WIDTH as i32 + z as i32;
+                let h = heights[x][z];
+                let info = biomes[x][z].info();
+                let relief = reliefs[x][z];
+                let surface = 
+                if h >= SNOW_LEVEL {
                     block::SNOW
+                } else if relief > 0.3 && ((hash(wx, wz, 839364u32.wrapping_mul(SEED)) % 100) as f32) / 100.0 < (relief - 0.3) / 0.4 {
+                    if biomes[x][z] == Biome::Snowy {
+                        block::SNOW
+                    } else {
+                        block::STONE
+                    }
                 } else if h + SNOW_BAND as usize > SNOW_LEVEL && (hash(wx, wz, 13761u32.wrapping_mul(SEED)) % SNOW_BAND + SNOW_LEVEL as u32 - SNOW_BAND < h.try_into().unwrap()) {
                     block::SNOW
                 } else if (h <= SEA_LEVEL + 2) && info.surface != block::SNOW {
@@ -40,12 +65,23 @@ impl Chunk {
 
                 for y in 0..HEIGHT {
                     let id = if y > h {
-                        if y <= SEA_LEVEL { block::WATER } else { block::AIR }
+                        if y <= SEA_LEVEL {
+                            if biomes[x][z] == Biome::Snowy {
+                                block::ICE
+                            }
+                            else {
+                                block::WATER
+                            }
+                        } else {
+                            block::AIR
+                        }
                     } else if y == h {
                         surface
                     } else if y + 3 >= h {
                         if surface == block::SNOW {
                             block::SNOW
+                        } else if surface == block::STONE {
+                            block::STONE
                         } else {
                             info.filler
                         }
@@ -56,8 +92,8 @@ impl Chunk {
                 }
                 
                 
-                if surface == block::SAND && h > SEA_LEVEL {
-                    if hash(wx, wz, 123000u32.wrapping_mul(SEED)) % 1000 <= 5 {
+                if surface == block::SAND && h > SEA_LEVEL && h < SEA_LEVEL + 20 && biomes[x][z] == Biome::Desert{
+                    if hash(wx, wz, 123000u32.wrapping_mul(SEED)) % 1000 <= 2 {
                         let i = hash(wx, wz, 123000u32.wrapping_mul(SEED)) % 3;
                         for idx in 1..=i+1 {
                             chunk.set(x, h + idx as usize, z, block::CACTUS);
@@ -71,11 +107,11 @@ impl Chunk {
             for z in 2..WIDTH - 2 {
                 let wx = cx * WIDTH as i32 + x as i32;
                 let wz = cz * WIDTH as i32 + z as i32;
-                let info = biome_at(wx, wz).info();
+                let info = biomes[x][z].info();
                 if hash(wx, wz, 123000u32.wrapping_mul(SEED)) % 1000 >= info.tree_chance {
                     continue;
                 }
-                let h = height_at(wx, wz);
+                let h = heights[x][z];
                 if chunk.get(x as i32, h as i32, z as i32) != block::GRASS {
                     continue;
                 }
@@ -115,8 +151,13 @@ fn index(x: usize, y: usize, z: usize) -> usize {
     x + z * WIDTH + y * WIDTH * WIDTH
 }
 
-fn height_at(wx: i32, wz: i32) -> usize {
-    let n = noise::fbm(wx as f32 * 0.005, wz as f32 * 0.005, 256249u32.wrapping_mul(SEED), 5);
-    let h = 70.0 + 50.0 * n + 2500.0 * (n - 0.08).max(0.0).powi(2);
-    h.min(320.0) as usize
+fn height_at(wx: i32, wz: i32, relief: f32) -> usize {
+    let n: f32 = noise::fbm(wx as f32 * 0.0035, wz as f32 * 0.0035, 256249u32.wrapping_mul(SEED), 5);
+    let m = noise::fbm(wx as f32 * 0.006, wz as f32 * 0.006, 777555u32.wrapping_mul(SEED), 4);
+    let base: f32 = 70.0 + 50.0 * n;
+    let s = smoothstep((n + 0.3) / 0.8);
+    let ridge = (1.0 - m.abs() / 0.35).clamp(0.0, 1.0);
+    let mountain = 120.0 + 170.0 * s + 60.0 * ridge * ridge;
+    let h: f32 = base + (mountain - base) * relief;
+    h as usize
 }
