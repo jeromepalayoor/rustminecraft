@@ -349,7 +349,6 @@ fn create_depth_view(device: &wgpu::Device, width: u32, height: u32) -> wgpu::Te
     }).create_view(&wgpu::TextureViewDescriptor::default())
 }
 
-const EPS: f32 = 0.002;
 const EDGES: [(usize, usize); 12] = [
     (0, 1), (2, 3), (4, 5), (6, 7),
     (0, 2), (1, 3), (4, 6), (5, 7),
