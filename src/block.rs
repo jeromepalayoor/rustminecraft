@@ -11,6 +11,7 @@ pub const WATER: BlockId = BlockId(4);
 pub const SAND: BlockId = BlockId(5);
 pub const SNOW: BlockId = BlockId(6);
 
+#[allow(dead_code)]
 pub struct BlockInfo {
     pub name: &'static str,
     pub solid: bool,

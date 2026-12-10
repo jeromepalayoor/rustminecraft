@@ -1,13 +1,15 @@
 use std::collections::HashMap;
 
+use image::RgbaImage;
+
 pub struct Atlas {
-    pub image: image::RgbaImage,
+    pub image: RgbaImage,
     pub uvs: HashMap<String, [f32; 4]>
 }
 
 impl Atlas {
     pub fn load() -> Atlas {
-        let mut atlas_image: image::ImageBuffer<image::Rgba<u8>, Vec<u8>> = image::RgbaImage::new(256, 256);
+        let mut atlas_image: image::ImageBuffer<image::Rgba<u8>, Vec<u8>> = RgbaImage::new(256, 256);
         let mut uvs = HashMap::new();
         let mut paths: Vec<std::path::PathBuf> = std::fs::read_dir("assets/textures").unwrap()
             .map(|entry| entry.unwrap().path())
@@ -26,4 +28,15 @@ impl Atlas {
         }
         Atlas { image: atlas_image, uvs }
     }
+}
+
+pub fn mipmaps(atlas: RgbaImage) -> Vec<RgbaImage> {
+    let mut mm: Vec<RgbaImage> = Vec::new();
+    let mut current = atlas;
+    mm.push(current.clone());
+    for _ in 0..4 {
+        current = image::imageops::resize(&current, current.width()/2, current.height()/2, image::imageops::FilterType::Triangle);
+        mm.push(current.clone());
+    }
+    mm
 }

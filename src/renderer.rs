@@ -1,7 +1,7 @@
 use std::{collections::HashMap, sync::Arc};
 use winit::window::Window;
 use wgpu::util::DeviceExt;
-use crate::{camera::Camera, input::Input, textures::Atlas, vertex::Vertex};
+use crate::{camera::Camera, input::Input, textures::{Atlas, mipmaps}, vertex::Vertex};
 
 pub struct Renderer {
     surface: wgpu::Surface<'static>,
@@ -69,12 +69,17 @@ impl Renderer {
             multiview_mask: None,
             cache: None,
         });
+        let mm = mipmaps(atlas.image.clone());
+        let mut mm_raw: Vec<u8> = Vec::new();
+        for i in mm {
+            mm_raw.extend_from_slice(i.as_raw());
+        }
         let atlas_texture = device.create_texture_with_data(
             &queue,
             &wgpu::TextureDescriptor {
                 label: None,
                 size: wgpu::Extent3d { width: 256, height: 256, depth_or_array_layers: 1 },
-                mip_level_count: 1,
+                mip_level_count: 5,
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
                 format: wgpu::TextureFormat::Rgba8UnormSrgb,
@@ -83,12 +88,13 @@ impl Renderer {
                 texture_binding_view_dimension: None,
             },
             wgpu::util::TextureDataOrder::LayerMajor,
-            atlas.image.as_raw(),
+            &mm_raw,
         );
         let atlas_view = atlas_texture.create_view(&wgpu::TextureViewDescriptor::default());
         let atlas_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             mag_filter: wgpu::FilterMode::Nearest,
             min_filter: wgpu::FilterMode::Nearest,
+            mipmap_filter: wgpu::MipmapFilterMode::Linear,
             ..Default::default()
         });
         let chunk_meshes: HashMap<(i32, i32), ChunkMesh> = HashMap::new();
