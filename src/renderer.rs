@@ -1,7 +1,7 @@
 use std::{collections::HashMap, sync::Arc};
 use winit::window::Window;
 use wgpu::util::DeviceExt;
-use crate::{block::{self, Blocks}, camera::{Camera, raycast}, chunk::WIDTH, input::Input, mesher, player::{Player, check_collide}, textures::{Atlas, mipmaps}, vertex::Vertex, world::World};
+use crate::{block::{self, Blocks}, camera::{Camera, raycast}, chunk::WIDTH, gui::{GuiVertex, SCALE, px_to_uv, sprite}, input::Input, mesher, player::{Player, check_collide}, textures::{Atlas, mipmaps}, vertex::Vertex, world::World};
 
 pub struct Renderer {
     surface: wgpu::Surface<'static>,
@@ -19,6 +19,11 @@ pub struct Renderer {
     line_bind_group: wgpu::BindGroup,
     line_buffer: wgpu::Buffer,
     cooldown: f32,
+    gui_pipeline: wgpu::RenderPipeline,
+    gui_buffer: wgpu::Buffer,
+    gui_vertex_count: u32,
+    gui_bind_group: wgpu::BindGroup,
+    selected: usize,
 }
 
 impl Renderer {
@@ -38,6 +43,7 @@ impl Renderer {
         let config = surface.get_default_config(&adapter, size.width, size.height).unwrap();
         surface.configure(&device, &config);
         let shader = device.create_shader_module(wgpu::include_wgsl!("shader.wgsl"));
+        let gui_shader = device.create_shader_module(wgpu::include_wgsl!("gui.wgsl"));
         let attributes = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x2];
         let vertex_layout = wgpu::VertexBufferLayout {
             array_stride: size_of::<Vertex>() as u64,
@@ -81,7 +87,7 @@ impl Renderer {
                 module: &shader,
                 entry_point: Some("vertex"),
                 compilation_options: Default::default(),
-                buffers: &[Some(vertex_layout)],
+                buffers: &[Some(vertex_layout.clone())],
             },
             primitive: wgpu::PrimitiveState {
                 cull_mode: Some(wgpu::Face::Back),
@@ -168,10 +174,91 @@ impl Renderer {
             usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
+        let gui_attributes = wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x4, 2 => Float32x2];
+        let gui_layout = wgpu::VertexBufferLayout {
+            array_stride: size_of::<GuiVertex>() as u64,
+            step_mode: wgpu::VertexStepMode::Vertex,
+            attributes: &gui_attributes,
+        };
+        let gui_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: None,
+            layout: None,
+            vertex: wgpu::VertexState {
+                module: &gui_shader,
+                entry_point: Some("vertex"),
+                compilation_options: Default::default(),
+                buffers: &[Some(gui_layout)],
+            },
+            primitive: wgpu::PrimitiveState {
+                ..Default::default()
+            },
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: wgpu::TextureFormat::Depth32Float,
+                depth_write_enabled: Some(false),
+                depth_compare: Some(wgpu::CompareFunction::Always),
+                stencil: Default::default(),
+                bias: Default::default(),
+            }),
+            multisample: Default::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &gui_shader,
+                entry_point: Some("fragment"),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: config.format,
+                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
+        let gui_buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: (4096 * size_of::<GuiVertex>()) as u64,
+            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let gui_image = image::open("assets/gui/gui.png").unwrap().to_rgba8();
+        let gui_texture = device.create_texture_with_data(
+            &queue,
+            &wgpu::TextureDescriptor {
+                label: None,
+                size: wgpu::Extent3d { width: gui_image.width(), height: gui_image.height(), depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+                texture_binding_view_dimension: None,
+            },
+            wgpu::util::TextureDataOrder::LayerMajor,
+            &gui_image.as_raw(),
+        );
+        let gui_view = gui_texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let gui_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            mag_filter: wgpu::FilterMode::Nearest,
+            min_filter: wgpu::FilterMode::Nearest,
+            ..Default::default()
+        });
+        let gui_bind_group: wgpu::BindGroup = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: None,
+            layout: &gui_pipeline.get_bind_group_layout(0),
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(&gui_view),
+            }, wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::Sampler(&gui_sampler),
+            }],
+        });
         let depth_view: wgpu::TextureView = create_depth_view(&device, config.width, config.height);
         Self { surface, device, queue, config, pipeline, camera_buffer, 
             camera_bind_group, depth_view, camera, chunk_meshes,
-            target: None, line_pipeline, line_bind_group, line_buffer, cooldown: 0.0}
+            target: None, line_pipeline, line_bind_group, line_buffer,
+            cooldown: 0.0, gui_pipeline, gui_buffer, gui_vertex_count: 0,
+            gui_bind_group, selected: 3}
     }
 
     pub fn add_chunk(&mut self, vertices: &[Vertex], indices: &[u32], cx: i32, cz: i32) {
@@ -192,6 +279,37 @@ impl Renderer {
 
     pub fn remove_chunk(&mut self, cx: i32, cz: i32) {
         self.chunk_meshes.remove(&(cx, cz));
+    }
+
+    pub fn update_gui(&mut self) {
+        let mut gui: Vec<GuiVertex> = Vec::new();
+        let sw = self.config.width as f32;
+        let sh = self.config.height as f32;
+        // cross hair
+        let uv_min = px_to_uv(0.0, 0.0);
+        let uv_max = px_to_uv(7.0, 7.0);
+        let w  = 7.0 * SCALE;
+        let h  = 7.0 * SCALE;
+        gui.extend(sprite((sw / 2.0 - w / 2.0).floor() , (sh / 2.0 - h / 2.0).floor(), w, h,
+            uv_min, uv_max,[1.0, 1.0, 1.0, 1.0], sw as f32, sh as f32));
+        // hotbar
+        let hotbar_scale = SCALE * 2.0;
+        let uv_min = px_to_uv(0.0, 7.0);
+        let uv_max = px_to_uv(82.0, 17.0);
+        let hotbar_w  = 82.0 * hotbar_scale;
+        let h  = 10.0 * hotbar_scale;
+        gui.extend(sprite((sw / 2.0 - hotbar_w / 2.0).floor() , (sh - sh / 6.0).floor(), hotbar_w, h,
+            uv_min, uv_max,[1.0, 1.0, 1.0, 1.0], sw as f32, sh as f32));
+        // selected hotbar
+        let uv_min = px_to_uv(0.0, 17.0);
+        let uv_max = px_to_uv(12.0, 29.0);
+        let w  = 12.0 * hotbar_scale;
+        let h  = 12.0 * hotbar_scale;
+        gui.extend(sprite((sw / 2.0 - hotbar_w / 2.0 + (self.selected as f32 * 9.0 - 1.0) * hotbar_scale).floor(),
+            (sh - sh / 6.0 - 1.0 * hotbar_scale).floor(), w, h, uv_min, uv_max,
+            [1.0, 1.0, 1.0, 1.0], sw as f32, sh as f32));
+        self.queue.write_buffer(&self.gui_buffer, 0, bytemuck::cast_slice(&gui));
+        self.gui_vertex_count = gui.len() as u32;
     }
 
     pub fn update_camera(&mut self, input: &mut &Input, dt: f32, player: &mut Player, world: &mut World, blocks: &Blocks) {
@@ -281,6 +399,10 @@ impl Renderer {
             pass.set_vertex_buffer(0, self.line_buffer.slice(..));
             pass.draw(0..48, 0..1);
         }
+        pass.set_pipeline(&self.gui_pipeline);
+        pass.set_bind_group(0, &self.gui_bind_group, &[]);
+        pass.set_vertex_buffer(0, self.gui_buffer.slice(..));
+        pass.draw(0..self.gui_vertex_count, 0..1);
         drop(pass);
 
         self.queue.submit([encoder.finish()]);

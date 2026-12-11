@@ -11,6 +11,7 @@ mod textures;
 mod player;
 mod biome;
 mod terrain;
+mod gui;
 
 use renderer::Renderer;
 use std::sync::Arc;
@@ -119,6 +120,7 @@ impl ApplicationHandler for App {
                     };
                     self.last_frame = Some(now);
                     renderer.update_camera(&mut &self.input, dt, &mut self.player, &mut self.world, &self.blocks);
+                    renderer.update_gui();
                     update_chunks(renderer, &mut self.world, &mut self.blocks);
                     self.input.mouse_dx = 0.0;
                     self.input.mouse_dy = 0.0;
