@@ -14,6 +14,7 @@ mod terrain;
 mod gui;
 
 use renderer::Renderer;
+use winit::event::MouseScrollDelta::LineDelta;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use winit::application::ApplicationHandler;
@@ -73,6 +74,22 @@ impl ApplicationHandler for App {
                     self.player.is_flying = !self.player.is_flying;
                 }
                 if let PhysicalKey::Code(key) = event.physical_key {
+                    if pressed && !event.repeat {
+                        let slot = match key {
+                            KeyCode::Digit1 => Some(0),
+                            KeyCode::Digit2 => Some(1),
+                            KeyCode::Digit3 => Some(2),
+                            KeyCode::Digit4 => Some(3),
+                            KeyCode::Digit5 => Some(4),
+                            KeyCode::Digit6 => Some(5),
+                            KeyCode::Digit7 => Some(6),
+                            KeyCode::Digit8 => Some(7),
+                            KeyCode::Digit9 => Some(8),
+                             _ => None };
+                        if slot.is_some() {
+                            self.input.selected_slot = slot;
+                        }
+                    }
                     let flag: &mut bool = match key {
                         KeyCode::KeyW => &mut self.input.forward,
                         KeyCode::KeyS => &mut self.input.back,
@@ -106,6 +123,14 @@ impl ApplicationHandler for App {
                     }
                 }
             }
+            WindowEvent::MouseWheel {delta, ..} => {
+                match delta {
+                    LineDelta(_, y) => {
+                        self.input.scroll = y.floor() as i32;
+                    }
+                    _ => {}
+                }
+            }
             WindowEvent::Resized(size) => {
                 if let Some(renderer) = &mut self.renderer {
                     renderer.resize(size.width, size.height);
@@ -120,10 +145,17 @@ impl ApplicationHandler for App {
                     };
                     self.last_frame = Some(now);
                     renderer.update_camera(&mut &self.input, dt, &mut self.player, &mut self.world, &self.blocks);
+                    renderer.set_selected(&mut &self.input);
                     renderer.update_gui();
                     update_chunks(renderer, &mut self.world, &mut self.blocks);
                     self.input.mouse_dx = 0.0;
                     self.input.mouse_dy = 0.0;
+                    self.input.selected_slot = None;
+                    if self.input.scroll > 0 {
+                        self.input.scroll -= 1;
+                    } else if self.input.scroll < 0 {
+                        self.input.scroll += 1;
+                    }
                     renderer.draw();
                 }
                 if let Some(window) = &self.window {

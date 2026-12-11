@@ -11,4 +11,6 @@ pub struct Input {
     pub sprint: bool,
     pub left_held: bool,
     pub right_held: bool,
+    pub selected_slot: Option<i32>,
+    pub scroll: i32,
 }

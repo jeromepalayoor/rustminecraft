@@ -258,7 +258,7 @@ impl Renderer {
             camera_bind_group, depth_view, camera, chunk_meshes,
             target: None, line_pipeline, line_bind_group, line_buffer,
             cooldown: 0.0, gui_pipeline, gui_buffer, gui_vertex_count: 0,
-            gui_bind_group, selected: 3}
+            gui_bind_group, selected: 0}
     }
 
     pub fn add_chunk(&mut self, vertices: &[Vertex], indices: &[u32], cx: i32, cz: i32) {
@@ -312,6 +312,18 @@ impl Renderer {
         self.gui_vertex_count = gui.len() as u32;
     }
 
+    pub fn set_selected(&mut self, input: &mut &Input) {
+        match input.selected_slot {
+            Some(s) => self.selected = s as usize,
+            None => {}
+        }
+        if input.scroll > 0 {
+            self.selected = (self.selected + 9 - 1) % 9;
+        } else if input.scroll < 0 {
+            self.selected = (self.selected + 1) % 9;
+        }
+    }
+
     pub fn update_camera(&mut self, input: &mut &Input, dt: f32, player: &mut Player, world: &mut World, blocks: &Blocks) {
         player.update(input, self.camera.yaw, dt, world, blocks);
         self.camera.update(input, player.position);
@@ -326,7 +338,7 @@ impl Renderer {
             } else if input.right_held && self.cooldown <= 0.0 {
                 let (x, y, z) = prev;
                 let old = world.get_block(x, y, z);
-                world.set_block(x, y, z, block::SNOW);
+                world.set_block(x, y, z, block::HOTBAR[self.selected]);
                 if !check_collide(player.position, world, blocks) {
                     self.rebuild_around(x, z, world, blocks);
                     self.cooldown = 0.25;

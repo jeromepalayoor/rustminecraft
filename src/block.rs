@@ -15,6 +15,8 @@ pub const LEAVES: BlockId = BlockId(8);
 pub const CACTUS: BlockId = BlockId(9);
 pub const ICE: BlockId = BlockId(10);
 
+pub const HOTBAR: [BlockId; 9] = [GRASS, DIRT, STONE, SAND, SNOW, LOG, LEAVES, CACTUS, ICE];
+
 #[allow(dead_code)]
 pub struct BlockInfo {
     pub name: &'static str,
