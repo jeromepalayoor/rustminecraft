@@ -18,6 +18,7 @@ pub struct Renderer {
     line_pipeline: wgpu::RenderPipeline,
     line_bind_group: wgpu::BindGroup,
     line_buffer: wgpu::Buffer,
+    cooldown: f32,
 }
 
 impl Renderer {
@@ -170,7 +171,7 @@ impl Renderer {
         let depth_view: wgpu::TextureView = create_depth_view(&device, config.width, config.height);
         Self { surface, device, queue, config, pipeline, camera_buffer, 
             camera_bind_group, depth_view, camera, chunk_meshes,
-            target: None, line_pipeline, line_bind_group, line_buffer}
+            target: None, line_pipeline, line_bind_group, line_buffer, cooldown: 0.0}
     }
 
     pub fn add_chunk(&mut self, vertices: &[Vertex], indices: &[u32], cx: i32, cz: i32) {
@@ -197,17 +198,20 @@ impl Renderer {
         player.update(input, self.camera.yaw, dt, world, blocks);
         self.camera.update(input, player.position);
         self.target = raycast(self.camera.position, self.camera.forward(), world, blocks);
+        self.cooldown = (self.cooldown - dt).max(0.0);
         if let Some((hit, prev)) = self.target {
-            if input.left_click {
+            if input.left_held && self.cooldown <= 0.0{
                 let (x, y, z) = hit;
                 world.set_block(x, y, z, block::AIR);
                 self.rebuild_around(x, z, world, blocks);
-            } else if input.right_click {
+                self.cooldown = 0.25;
+            } else if input.right_held && self.cooldown <= 0.0 {
                 let (x, y, z) = prev;
                 let old = world.get_block(x, y, z);
                 world.set_block(x, y, z, block::SNOW);
                 if !check_collide(player.position, world, blocks) {
                     self.rebuild_around(x, z, world, blocks);
+                    self.cooldown = 0.25;
                 } else {
                     world.set_block(x, y, z, old);
                 }

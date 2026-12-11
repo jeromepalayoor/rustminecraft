@@ -91,10 +91,18 @@ impl ApplicationHandler for App {
                         self.mouse_captured = true;
                         set_mouse_capture(window, true);
                     }
-                } else if state == ElementState::Pressed && button == MouseButton::Left {
-                    self.input.left_click = true;
-                } else if state == ElementState::Pressed && button == MouseButton::Right {
-                    self.input.right_click = true;
+                } else if state == ElementState::Pressed {
+                    if button == MouseButton::Left {
+                        self.input.left_held = true;
+                    } else if button == MouseButton::Right {
+                        self.input.right_held = true;
+                    }
+                } else if state == ElementState::Released {
+                    if button == MouseButton::Left {
+                        self.input.left_held = false;
+                    } else if button == MouseButton::Right {
+                        self.input.right_held = false;
+                    }
                 }
             }
             WindowEvent::Resized(size) => {
@@ -114,8 +122,6 @@ impl ApplicationHandler for App {
                     update_chunks(renderer, &mut self.world, &mut self.blocks);
                     self.input.mouse_dx = 0.0;
                     self.input.mouse_dy = 0.0;
-                    self.input.left_click = false;
-                    self.input.right_click = false;
                     renderer.draw();
                 }
                 if let Some(window) = &self.window {

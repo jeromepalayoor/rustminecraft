@@ -11,7 +11,7 @@ pub const HEIGHT: usize = 384;  // y
 pub const SEA_LEVEL: usize = 60;
 pub const SNOW_LEVEL: usize = 230;
 pub const RENDER_DISTANCE: i32 = 24;
-pub const SEED: u32 = 2473732;
+pub const SEED: u32 = 7457234;
 pub const SNOW_BAND: u32 = 10;
 
 pub struct Chunk {
