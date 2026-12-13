@@ -1,6 +1,7 @@
 use crate::block::{self, BlockId};
 use crate::chunk::{SEA_LEVEL, SEED, SNOW_BAND, SNOW_LEVEL};
 use crate::noise::{fbm, hash};
+use crate::tree::TreeKind;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Biome {
@@ -15,17 +16,17 @@ pub struct BiomeInfo {
     pub surface: BlockId,
     pub filler: BlockId,
     pub tree_chance: u32,
-    pub tree_height: usize,
+    pub trees: &'static [(TreeKind, u32)],
 }
 
 impl Biome {
     pub fn info(self) -> BiomeInfo {
         match self {
-            Biome::Plains => BiomeInfo { surface: block::GRASS, filler: block::DIRT, tree_chance: 5,  tree_height: 5 },
-            Biome::Forest => BiomeInfo { surface: block::GRASS, filler: block::DIRT, tree_chance: 30, tree_height: 8 },
-            Biome::Jungle => BiomeInfo { surface: block::GRASS, filler: block::DIRT, tree_chance: 50, tree_height: 25 },
-            Biome::Desert => BiomeInfo { surface: block::SAND,  filler: block::SAND, tree_chance: 0,  tree_height: 0 },
-            Biome::Snowy  => BiomeInfo { surface: block::SNOW,  filler: block::SNOW, tree_chance: 0,  tree_height: 0 },
+            Biome::Plains => BiomeInfo { surface: block::GRASS, filler: block::DIRT, tree_chance: 5,  trees: &[(TreeKind::Oak, 1)] },
+            Biome::Forest => BiomeInfo { surface: block::GRASS, filler: block::DIRT, tree_chance: 30, trees: &[(TreeKind::Oak, 1), (TreeKind::Birch, 1)] },
+            Biome::Jungle => BiomeInfo { surface: block::GRASS, filler: block::DIRT, tree_chance: 50, trees: &[(TreeKind::Oak, 1)] },
+            Biome::Desert => BiomeInfo { surface: block::SAND,  filler: block::SAND, tree_chance: 0,  trees: &[] },
+            Biome::Snowy  => BiomeInfo { surface: block::SNOW,  filler: block::SNOW, tree_chance: 0,  trees: &[] },
         }
     }
 }
