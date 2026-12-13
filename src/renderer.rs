@@ -1,7 +1,7 @@
 use std::{collections::HashMap, sync::Arc};
 use winit::window::Window;
 use wgpu::util::DeviceExt;
-use crate::{block::{self, Blocks}, camera::{Camera, raycast}, chunk::WIDTH, gui::{GuiVertex, SCALE, px_to_uv, sprite}, input::Input, mesher, player::{Player, check_collide}, textures::{Atlas, mipmaps}, vertex::Vertex, world::World};
+use crate::{block::{self, Blocks}, camera::{Camera, raycast}, chunk::WIDTH, gui::{GuiVertex, SCALE, iso_cube, px_to_uv, sprite}, input::Input, mesher, player::{Player, check_collide}, textures::{Atlas, mipmaps}, vertex::Vertex, world::World};
 
 pub struct Renderer {
     surface: wgpu::Surface<'static>,
@@ -24,6 +24,8 @@ pub struct Renderer {
     gui_vertex_count: u32,
     gui_bind_group: wgpu::BindGroup,
     selected: usize,
+    atlas_gui_bind_group: wgpu::BindGroup,
+    gui_part_count: u32,
 }
 
 impl Renderer {
@@ -253,12 +255,23 @@ impl Renderer {
                 resource: wgpu::BindingResource::Sampler(&gui_sampler),
             }],
         });
+        let atlas_gui_bind_group: wgpu::BindGroup = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: None,
+            layout: &gui_pipeline.get_bind_group_layout(0),
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(&atlas_view),
+            }, wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::Sampler(&gui_sampler),
+            }],
+        });
         let depth_view: wgpu::TextureView = create_depth_view(&device, config.width, config.height);
         Self { surface, device, queue, config, pipeline, camera_buffer, 
             camera_bind_group, depth_view, camera, chunk_meshes,
             target: None, line_pipeline, line_bind_group, line_buffer,
             cooldown: 0.0, gui_pipeline, gui_buffer, gui_vertex_count: 0,
-            gui_bind_group, selected: 0}
+            gui_bind_group, selected: 0, atlas_gui_bind_group, gui_part_count: 0}
     }
 
     pub fn add_chunk(&mut self, vertices: &[Vertex], indices: &[u32], cx: i32, cz: i32) {
@@ -281,7 +294,7 @@ impl Renderer {
         self.chunk_meshes.remove(&(cx, cz));
     }
 
-    pub fn update_gui(&mut self) {
+    pub fn update_gui(&mut self, blocks: &Blocks) {
         let mut gui: Vec<GuiVertex> = Vec::new();
         let sw = self.config.width as f32;
         let sh = self.config.height as f32;
@@ -293,7 +306,7 @@ impl Renderer {
         gui.extend(sprite((sw / 2.0 - w / 2.0).floor() , (sh / 2.0 - h / 2.0).floor(), w, h,
             uv_min, uv_max,[1.0, 1.0, 1.0, 1.0], sw as f32, sh as f32));
         // hotbar
-        let hotbar_scale = SCALE * 2.0;
+        let hotbar_scale = SCALE * 3.0;
         let uv_min = px_to_uv(0.0, 7.0);
         let uv_max = px_to_uv(82.0, 17.0);
         let hotbar_w  = 82.0 * hotbar_scale;
@@ -308,6 +321,13 @@ impl Renderer {
         gui.extend(sprite((sw / 2.0 - hotbar_w / 2.0 + (self.selected as f32 * 9.0 - 1.0) * hotbar_scale).floor(),
             (sh - sh / 6.0 - 1.0 * hotbar_scale).floor(), w, h, uv_min, uv_max,
             [1.0, 1.0, 1.0, 1.0], sw as f32, sh as f32));
+        self.gui_part_count = gui.len() as u32;
+        // block icons
+        for i in 0..9 {
+            let b: &block::BlockInfo = blocks.get(block::HOTBAR[i]);
+            gui.extend(iso_cube((sw / 2.0 - hotbar_w / 2.0).floor() + (2 + 9 * i) as f32 * hotbar_scale,
+                (sh - sh / 6.0).floor() + 1.5 * hotbar_scale, 6.0 * hotbar_scale, b.top, b.side, sw, sh));
+        }
         self.queue.write_buffer(&self.gui_buffer, 0, bytemuck::cast_slice(&gui));
         self.gui_vertex_count = gui.len() as u32;
     }
@@ -414,7 +434,9 @@ impl Renderer {
         pass.set_pipeline(&self.gui_pipeline);
         pass.set_bind_group(0, &self.gui_bind_group, &[]);
         pass.set_vertex_buffer(0, self.gui_buffer.slice(..));
-        pass.draw(0..self.gui_vertex_count, 0..1);
+        pass.draw(0..self.gui_part_count, 0..1);
+        pass.set_bind_group(0, &self.atlas_gui_bind_group, &[]);
+        pass.draw(self.gui_part_count..self.gui_vertex_count, 0..1);
         drop(pass);
 
         self.queue.submit([encoder.finish()]);
