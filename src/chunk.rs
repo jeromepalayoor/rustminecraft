@@ -1,10 +1,14 @@
 use crate::biome::Biome;
 use crate::biome::biome_at;
+use crate::biome::surface_at;
 use crate::block;
 use crate::noise;
 use crate::noise::hash;
 use crate::terrain::relief_at;
 use crate::terrain::smoothstep;
+use crate::tree::TREE_RADIUS;
+use crate::tree::tree_at;
+use crate::tree::tree_blocks;
 
 pub const WIDTH: usize = 16;   // x and z
 pub const HEIGHT: usize = 384;  // y
@@ -46,22 +50,7 @@ impl Chunk {
                 let h = heights[x][z];
                 let info = biomes[x][z].info();
                 let relief = reliefs[x][z];
-                let surface = 
-                if h >= SNOW_LEVEL {
-                    block::SNOW
-                } else if relief > 0.3 && ((hash(wx, wz, 839364u32.wrapping_mul(SEED)) % 100) as f32) / 100.0 < (relief - 0.3) / 0.4 {
-                    if biomes[x][z] == Biome::Snowy {
-                        block::SNOW
-                    } else {
-                        block::STONE
-                    }
-                } else if h + SNOW_BAND as usize > SNOW_LEVEL && (hash(wx, wz, 13761u32.wrapping_mul(SEED)) % SNOW_BAND + SNOW_LEVEL as u32 - SNOW_BAND < h.try_into().unwrap()) {
-                    block::SNOW
-                } else if (h <= SEA_LEVEL + 2) && info.surface != block::SNOW {
-                    block::SAND
-                } else {
-                    info.surface
-                };
+                let surface = surface_at(wx, wz, h, relief, biomes[x][z]);
 
                 for y in 0..HEIGHT {
                     let id = if y > h {
@@ -103,30 +92,15 @@ impl Chunk {
             }
         }
 
-        for x in 2..WIDTH - 2 {
-            for z in 2..WIDTH - 2 {
-                let wx = cx * WIDTH as i32 + x as i32;
-                let wz = cz * WIDTH as i32 + z as i32;
-                let info = biomes[x][z].info();
-                if hash(wx, wz, 123000u32.wrapping_mul(SEED)) % 1000 >= info.tree_chance {
-                    continue;
-                }
-                let h = heights[x][z];
-                if chunk.get(x as i32, h as i32, z as i32) != block::GRASS {
-                    continue;
-                }
-                let top = h + info.tree_height + (hash(wx, wz, 99120u32.wrapping_mul(SEED)) % 4) as usize;
-                for tx in x - 2..=x + 2 {
-                    for tz in z - 2..=z + 2 {
-                        for ty in top - 2..=top + 2 {
-                            if chunk.get(tx as i32, ty as i32, tz as i32) == block::AIR {
-                                chunk.set(tx, ty, tz, block::LEAVES);
-                            }
-                        }
+        let x0 = cx * WIDTH as i32;
+        let z0 = cz * WIDTH as i32;
+        let r = TREE_RADIUS as i32;
+        for wx in x0 - r..x0 + WIDTH as i32 + r {
+            for wz in z0 - r..z0 + WIDTH as i32 + r {
+                if let Some(tree) = tree_at(wx, wz) {
+                    for (dx, dy, dz, id) in tree_blocks(&tree) {
+                        chunk.set_world(tree.wx + dx, tree.base as i32 + dy, tree.wz + dz, id, id == block::LEAVES)
                     }
-                }
-                for ty in h + 1..top {
-                    chunk.set(x, ty, z, block::LOG);
                 }
             }
         }
@@ -145,13 +119,25 @@ impl Chunk {
         let idx: usize  = index(x, y, z);
         self.blocks[idx] = id;
     }
+
+    pub fn set_world(&mut self, wx: i32, y: i32, wz: i32, id: block::BlockId, only_air: bool) {
+        let lx: i32 = wx - self.cx * WIDTH as i32;
+        let lz: i32 = wz - self.cz * WIDTH as i32;
+        if (lx < 0) || (lx >= WIDTH as i32) || (lz < 0) || (lz >= WIDTH as i32) || (y < 0) || (y >= HEIGHT as i32) {
+            return
+        }
+        if only_air && self.get(lx, y, lz) != block::AIR {
+            return
+        }
+        self.set(lx as usize, y as usize, lz as usize, id);
+    }
 }
 
 fn index(x: usize, y: usize, z: usize) -> usize {
     x + z * WIDTH + y * WIDTH * WIDTH
 }
 
-fn height_at(wx: i32, wz: i32, relief: f32) -> usize {
+pub fn height_at(wx: i32, wz: i32, relief: f32) -> usize {
     let n: f32 = noise::fbm(wx as f32 * 0.0035, wz as f32 * 0.0035, 256249u32.wrapping_mul(SEED), 5);
     let m = noise::fbm(wx as f32 * 0.006, wz as f32 * 0.006, 777555u32.wrapping_mul(SEED), 4);
     let k = noise::fbm(wx as f32 * 0.03, wz as f32 * 0.03, 555123u32.wrapping_mul(SEED), 3);

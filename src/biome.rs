@@ -1,5 +1,6 @@
 use crate::block::{self, BlockId};
-use crate::noise::fbm;
+use crate::chunk::{SEA_LEVEL, SEED, SNOW_BAND, SNOW_LEVEL};
+use crate::noise::{fbm, hash};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Biome {
@@ -41,4 +42,24 @@ pub fn biome_at(wx: i32, wz: i32) -> Biome {
     } else {
         Biome::Forest
     }
+}
+
+pub fn surface_at(wx: i32, wz: i32, h: usize, relief: f32, biome: Biome) -> block::BlockId {
+    let surface = 
+    if h >= SNOW_LEVEL {
+        block::SNOW
+    } else if relief > 0.3 && ((hash(wx, wz, 839364u32.wrapping_mul(SEED)) % 100) as f32) / 100.0 < (relief - 0.3) / 0.4 {
+        if biome == Biome::Snowy {
+            block::SNOW
+        } else {
+            block::STONE
+        }
+    } else if h + SNOW_BAND as usize > SNOW_LEVEL && (hash(wx, wz, 13761u32.wrapping_mul(SEED)) % SNOW_BAND + SNOW_LEVEL as u32 - SNOW_BAND < h.try_into().unwrap()) {
+        block::SNOW
+    } else if (h <= SEA_LEVEL + 2) && biome.info().surface != block::SNOW {
+        block::SAND
+    } else {
+        biome.info().surface
+    };
+    surface
 }

@@ -12,6 +12,7 @@ mod player;
 mod biome;
 mod terrain;
 mod gui;
+mod tree;
 
 use renderer::Renderer;
 use winit::event::MouseScrollDelta::LineDelta;
