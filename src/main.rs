@@ -249,8 +249,8 @@ fn update_chunks(renderer: &mut Renderer, world: &mut World, blocks: &Blocks, lo
     missing.sort_by_key(|&(cx, cz)| (cx - ccx).pow(2) + (cz - ccz).pow(2));
     for (cx, cz) in missing {
         if let Some(chunk) = world.get_chunk(cx, cz) && neighbours_loaded(world, cx, cz) {
-            let (vertices, indices) =  mesher::build_mesh(&chunk, &world, &blocks);
-            renderer.add_chunk(&vertices, &indices, cx, cz);
+            let (vertices, indices, water_v, water_i) =  mesher::build_mesh(&chunk, &world, &blocks);
+            renderer.add_chunk(&vertices, &indices, cx, cz, &water_v, &water_i);
         }
         if start.elapsed() > Duration::from_millis(5) {
             break

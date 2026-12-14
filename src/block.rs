@@ -26,6 +26,7 @@ pub struct BlockInfo {
     pub top: [f32; 4],
     pub side: [f32; 4],
     pub bottom: [f32; 4],
+    pub transparent: bool,
 }
 
 #[derive(Default)]
@@ -37,18 +38,18 @@ impl Blocks {
     pub fn new(atlas: &Atlas) -> Self {
         let tex = |name: &str| atlas.uvs[name];
         let mut infos = Vec::new();
-        infos.push(BlockInfo { name: "air", solid: false, collidable: false, top: [0.0; 4], side: [0.0; 4], bottom: [0.0; 4] });
-        infos.push(BlockInfo { name: "stone", solid: true, collidable: true, top: tex("stone"), side: tex("stone"), bottom: tex("stone") });
-        infos.push(BlockInfo { name: "dirt", solid: true, collidable: true, top: tex("dirt"), side: tex("dirt"), bottom: tex("dirt") });
-        infos.push(BlockInfo { name: "grass", solid: true, collidable: true, top: tex("grass_top"), side: tex("grass_side"), bottom: tex("dirt") });
-        infos.push(BlockInfo { name: "water", solid: true, collidable: false, top: tex("water"), side: tex("water"), bottom: tex("water") });
-        infos.push(BlockInfo { name: "sand", solid: true, collidable: true, top: tex("sand"), side: tex("sand"), bottom: tex("sand") });
-        infos.push(BlockInfo { name: "snow", solid: true, collidable: true, top: tex("snow"), side: tex("snow"), bottom: tex("snow") });
-        infos.push(BlockInfo { name: "oak_log", solid: true, collidable: true, top: tex("oak_log_top"), side: tex("oak_log"), bottom: tex("oak_log_top") });
-        infos.push(BlockInfo { name: "leaves", solid: true, collidable: true, top: tex("leaves"), side: tex("leaves"), bottom: tex("leaves") });
-        infos.push(BlockInfo { name: "cactus", solid: true, collidable: true, top: tex("cactus_top"), side: tex("cactus"), bottom: tex("cactus_top") });
-        infos.push(BlockInfo { name: "ice", solid: true, collidable: true, top: tex("ice"), side: tex("ice"), bottom: tex("ice") });
-        infos.push(BlockInfo { name: "birch_log", solid: true, collidable: true, top: tex("birch_log_top"), side: tex("birch_log"), bottom: tex("birch_log_top") });
+        infos.push(BlockInfo { name: "air", solid: false, collidable: false, top: [0.0; 4], side: [0.0; 4], bottom: [0.0; 4], transparent: true });
+        infos.push(BlockInfo { name: "stone", solid: true, collidable: true, top: tex("stone"), side: tex("stone"), bottom: tex("stone"), transparent: false });
+        infos.push(BlockInfo { name: "dirt", solid: true, collidable: true, top: tex("dirt"), side: tex("dirt"), bottom: tex("dirt"), transparent: false });
+        infos.push(BlockInfo { name: "grass", solid: true, collidable: true, top: tex("grass_top"), side: tex("grass_side"), bottom: tex("dirt"), transparent: false });
+        infos.push(BlockInfo { name: "water", solid: true, collidable: false, top: tex("water"), side: tex("water"), bottom: tex("water"), transparent: true });
+        infos.push(BlockInfo { name: "sand", solid: true, collidable: true, top: tex("sand"), side: tex("sand"), bottom: tex("sand"), transparent: false });
+        infos.push(BlockInfo { name: "snow", solid: true, collidable: true, top: tex("snow"), side: tex("snow"), bottom: tex("snow"), transparent: false });
+        infos.push(BlockInfo { name: "oak_log", solid: true, collidable: true, top: tex("oak_log_top"), side: tex("oak_log"), bottom: tex("oak_log_top"), transparent: false });
+        infos.push(BlockInfo { name: "leaves", solid: true, collidable: true, top: tex("leaves"), side: tex("leaves"), bottom: tex("leaves"), transparent: false });
+        infos.push(BlockInfo { name: "cactus", solid: true, collidable: true, top: tex("cactus_top"), side: tex("cactus"), bottom: tex("cactus_top"), transparent: false });
+        infos.push(BlockInfo { name: "ice", solid: true, collidable: true, top: tex("ice"), side: tex("ice"), bottom: tex("ice"), transparent: false });
+        infos.push(BlockInfo { name: "birch_log", solid: true, collidable: true, top: tex("birch_log_top"), side: tex("birch_log"), bottom: tex("birch_log_top"), transparent: false });
         Self { infos }
     }
 

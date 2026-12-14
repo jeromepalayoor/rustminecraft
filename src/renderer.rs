@@ -33,6 +33,9 @@ pub struct Renderer {
     fps_timer: f32,
     fps: f32,
     frustum: [Vec4; 6],
+    water_pipeline: wgpu::RenderPipeline,
+    water_bind_group: wgpu::BindGroup,
+    underwater: bool,
 }
 
 impl Renderer {
@@ -120,6 +123,40 @@ impl Renderer {
             multiview_mask: None,
             cache: None,
         });
+        let water_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: None,
+            layout: None,
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some("vertex"),
+                compilation_options: Default::default(),
+                buffers: &[Some(vertex_layout.clone())],
+            },
+            primitive: wgpu::PrimitiveState {
+                cull_mode: None,
+                ..Default::default()
+            },
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: wgpu::TextureFormat::Depth32Float,
+                depth_write_enabled: Some(false),
+                depth_compare: Some(wgpu::CompareFunction::Less),
+                stencil: Default::default(),
+                bias: Default::default(),
+            }),
+            multisample: Default::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some("fragment_water"),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: config.format,
+                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
         let mm = mipmaps(atlas.image.clone());
         let mut mm_raw: Vec<u8> = Vec::new();
         for i in mm {
@@ -150,7 +187,7 @@ impl Renderer {
         });
         let chunk_meshes: HashMap<(i32, i32), ChunkMesh> = HashMap::new();
         let camera: Camera = Camera::new();
-        let uniform = camera_uniform(&camera, (config.width as f32) / (config.height as f32));
+        let uniform = camera_uniform(&camera, (config.width as f32) / (config.height as f32), false);
         let camera_buffer: wgpu::Buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: None,
             contents: bytemuck::cast_slice(&uniform),
@@ -167,6 +204,20 @@ impl Renderer {
         let camera_bind_group: wgpu::BindGroup = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: None,
             layout: &pipeline.get_bind_group_layout(0),
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: camera_buffer.as_entire_binding(),
+            }, wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::TextureView(&atlas_view),
+            }, wgpu::BindGroupEntry {
+                binding: 2,
+                resource: wgpu::BindingResource::Sampler(&atlas_sampler),
+            }],
+        });
+        let water_bind_group: wgpu::BindGroup = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: None,
+            layout: &water_pipeline.get_bind_group_layout(0),
             entries: &[wgpu::BindGroupEntry {
                 binding: 0,
                 resource: camera_buffer.as_entire_binding(),
@@ -311,10 +362,10 @@ impl Renderer {
             cooldown: 0.0, gui_pipeline, gui_buffer, gui_vertex_count: 0,
             gui_bind_group, selected: 0, atlas_gui_bind_group, gui_part_count: 0, 
             hotbar_part_count: 0, font_gui_bind_group, frames: 0, fps_timer: 0.0,
-            fps: 0.0, frustum}
+            fps: 0.0, frustum, water_pipeline, water_bind_group, underwater: false}
     }
 
-    pub fn add_chunk(&mut self, vertices: &[Vertex], indices: &[u32], cx: i32, cz: i32) {
+    pub fn add_chunk(&mut self, vertices: &[Vertex], indices: &[u32], cx: i32, cz: i32, water_v: &[Vertex], water_i: &[u32]) {
         let index_buffer: wgpu::Buffer = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: None,
             contents: bytemuck::cast_slice(&indices),
@@ -325,14 +376,26 @@ impl Renderer {
             contents: bytemuck::cast_slice(&vertices),
             usage: wgpu::BufferUsages::VERTEX,
         });
+        let water_index_buffer: wgpu::Buffer = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: None,
+            contents: bytemuck::cast_slice(&water_i),
+            usage: wgpu::BufferUsages::INDEX,
+        });
+        let water_vertex_buffer: wgpu::Buffer = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: None,
+            contents: bytemuck::cast_slice(&water_v),
+            usage: wgpu::BufferUsages::VERTEX,
+        });
         let index_count: u32 = indices.len() as u32;
+        let water_index_count: u32 = water_i.len() as u32;
         let mut min = Vec3::splat(f32::MAX);
         let mut max = Vec3::splat(f32::MIN);
-        for v in vertices {
+        for v in vertices.iter().chain(water_v) {
             min = min.min(Vec3::from(v.position));
             max = max.max(Vec3::from(v.position));
         }
-        let chunk_mesh: ChunkMesh = ChunkMesh::new(vertex_buffer, index_buffer, index_count, min, max);
+        let chunk_mesh: ChunkMesh = ChunkMesh::new(vertex_buffer, index_buffer, index_count, min, max,
+            water_vertex_buffer, water_index_buffer, water_index_count);
         self.chunk_meshes.insert((cx, cz),chunk_mesh);
     }
 
@@ -421,6 +484,9 @@ impl Renderer {
             }
         }
 
+        let p = self.camera.position;
+        self.underwater = world.get_block(p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32) == block::WATER;
+
         self.frames += 1;
         self.fps_timer += dt;
         if self.fps_timer >= 0.5 {
@@ -435,7 +501,7 @@ impl Renderer {
             self.queue.write_buffer(&self.line_buffer, 0, bytemuck::cast_slice(&vertices));
         }
         
-        let uniform = camera_uniform(&self.camera, (self.config.width as f32) / (self.config.height as f32));
+        let uniform = camera_uniform(&self.camera, (self.config.width as f32) / (self.config.height as f32), self.underwater);
         self.queue.write_buffer(&self.camera_buffer, 0, bytemuck::cast_slice(&uniform));
         self.frustum = frustum_planes(self.camera.matrix((self.config.width as f32) / (self.config.height as f32)));
     }
@@ -445,7 +511,7 @@ impl Renderer {
             self.config.width = width;
             self.config.height = height;
             self.surface.configure(&self.device, &self.config);
-            let uniform = camera_uniform(&self.camera, (width as f32) / (height as f32));
+            let uniform = camera_uniform(&self.camera, (width as f32) / (height as f32), self.underwater);
             self.queue.write_buffer(&self.camera_buffer, 0, bytemuck::cast_slice(&uniform));
             self.depth_view = create_depth_view(&self.device, width, height);
         }
@@ -490,6 +556,18 @@ impl Renderer {
             pass.set_vertex_buffer(0, chunk_mesh.vertex_buffer.slice(..));
             pass.draw_indexed(0..chunk_mesh.index_count, 0, 0..1);
         }
+        pass.set_pipeline(&self.water_pipeline);
+        pass.set_bind_group(0, &self.water_bind_group, &[]);
+        for chunk_mesh in self.chunk_meshes.values() {
+            if !box_visible(&self.frustum, chunk_mesh.min, chunk_mesh.max) {
+                continue;
+            }
+            if chunk_mesh.water_index_count != 0 {
+                pass.set_index_buffer(chunk_mesh.water_index_buffer.slice(..), wgpu::IndexFormat::Uint32);
+                pass.set_vertex_buffer(0, chunk_mesh.water_vertex_buffer.slice(..));
+                pass.draw_indexed(0..chunk_mesh.water_index_count, 0, 0..1);
+            }
+        }
         if self.target.is_some() {
             pass.set_pipeline(&self.line_pipeline);
             pass.set_bind_group(0, &self.line_bind_group, &[]);
@@ -524,8 +602,8 @@ impl Renderer {
 
     fn rebuild_chunk(&mut self, cx: i32, cz: i32, world: &World, blocks: &Blocks) {
         if let Some(chunk) = world.get_chunk(cx, cz) {
-            let (vertices, indices) = mesher::build_mesh(&chunk, &world, &blocks);
-            self.add_chunk(&vertices, &indices, cx, cz);
+            let (vertices, indices, water_v, water_i) = mesher::build_mesh(&chunk, &world, &blocks);
+            self.add_chunk(&vertices, &indices, cx, cz, &water_v, &water_i);
         }
     }
         
@@ -556,11 +634,14 @@ pub struct ChunkMesh {
     pub index_count: u32,
     pub min: Vec3,
     pub max: Vec3,
+    pub water_vertex_buffer: wgpu::Buffer,
+    pub water_index_buffer: wgpu::Buffer,
+    pub water_index_count: u32,
 }
 
 impl ChunkMesh {
-    pub fn new (vertex_buffer: wgpu::Buffer, index_buffer: wgpu::Buffer, index_count: u32, min: Vec3, max: Vec3) -> ChunkMesh {
-        Self {vertex_buffer, index_buffer, index_count, min, max}
+    pub fn new (vertex_buffer: wgpu::Buffer, index_buffer: wgpu::Buffer, index_count: u32, min: Vec3, max: Vec3, water_vertex_buffer: wgpu::Buffer, water_index_buffer: wgpu::Buffer, water_index_count: u32) -> ChunkMesh {
+        Self {vertex_buffer, index_buffer, index_count, min, max, water_vertex_buffer, water_index_buffer, water_index_count }
     }
 }
 
@@ -578,7 +659,7 @@ fn create_depth_view(device: &wgpu::Device, width: u32, height: u32) -> wgpu::Te
     }).create_view(&wgpu::TextureViewDescriptor::default())
 }
 
-fn camera_uniform(camera: &Camera, aspect: f32) -> [f32; 24] {
+fn camera_uniform(camera: &Camera, aspect: f32, underwater: bool) -> [f32; 24] {
     let radius = RENDER_DISTANCE as f32 * WIDTH as f32;
     let m = camera.matrix(aspect).to_cols_array();
     let p = camera.position;
@@ -587,8 +668,14 @@ fn camera_uniform(camera: &Camera, aspect: f32) -> [f32; 24] {
     out[16] = p.x;
     out[17] = p.y;
     out[18] = p.z;
-    out[20] = radius * 0.7;
-    out[21] = radius * 0.9;
+    if underwater {
+        out[20] = 0.0;
+        out[21] = 40.0;
+    } else {
+        out[20] = radius * 0.7;
+        out[21] = radius * 0.9;
+    }
+    out[22] = if underwater { 1.0 } else { 0.0 };
     out
 }
 
