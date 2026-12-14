@@ -19,7 +19,7 @@ pub struct Player {
 
 impl Player {
     pub fn new() -> Player {
-        let position: Vec3 = Vec3::new(720.0, 340.0, -880.0);
+        let position: Vec3 = Vec3::new(0.0, 340.0, 0.0);
         let velocity: Vec3 = Vec3::ZERO;
         let on_ground: bool = true;
         let is_flying: bool = false;
@@ -94,7 +94,6 @@ impl Player {
         } else {
             self.position.z = new_pos.z;
         }
-        // println!("{:?}, {:?}, {:?}", self.position.x.floor(), self.position.y.floor(), self.position.z.floor());
     }
 }
 

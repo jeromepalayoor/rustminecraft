@@ -1,7 +1,7 @@
 use std::{collections::HashMap, sync::Arc};
 use winit::window::Window;
-use wgpu::util::DeviceExt;
-use crate::{block::{self, Blocks}, camera::{Camera, raycast}, chunk::WIDTH, gui::{GuiVertex, SCALE, iso_cube, px_to_uv, sprite}, input::Input, mesher, player::{Player, check_collide}, textures::{Atlas, mipmaps}, vertex::Vertex, world::World};
+use wgpu::{PresentMode::Mailbox, util::DeviceExt};
+use crate::{block::{self, Blocks}, camera::{Camera, raycast}, chunk::WIDTH, gui::{GuiVertex, SCALE, iso_cube, px_to_uv, sprite, text}, input::Input, mesher, player::{Player, check_collide}, textures::{Atlas, mipmaps}, vertex::Vertex, world::World};
 
 pub struct Renderer {
     surface: wgpu::Surface<'static>,
@@ -26,6 +26,11 @@ pub struct Renderer {
     selected: usize,
     atlas_gui_bind_group: wgpu::BindGroup,
     gui_part_count: u32,
+    hotbar_part_count: u32,
+    font_gui_bind_group: wgpu::BindGroup,
+    frames: u32,
+    fps_timer: f32,
+    fps: f32,
 }
 
 impl Renderer {
@@ -266,12 +271,42 @@ impl Renderer {
                 resource: wgpu::BindingResource::Sampler(&gui_sampler),
             }],
         });
+        let font_image = image::open("assets/gui/font.png").unwrap().to_rgba8();
+        let font_texture = device.create_texture_with_data(
+            &queue,
+            &wgpu::TextureDescriptor {
+                label: None,
+                size: wgpu::Extent3d { width: font_image.width(), height: font_image.height(), depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+                texture_binding_view_dimension: None,
+            },
+            wgpu::util::TextureDataOrder::LayerMajor,
+            &font_image.as_raw(),
+        );
+        let font_view = font_texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let font_gui_bind_group: wgpu::BindGroup = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: None,
+            layout: &gui_pipeline.get_bind_group_layout(0),
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(&font_view),
+            }, wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::Sampler(&gui_sampler),
+            }],
+        });
         let depth_view: wgpu::TextureView = create_depth_view(&device, config.width, config.height);
         Self { surface, device, queue, config, pipeline, camera_buffer, 
             camera_bind_group, depth_view, camera, chunk_meshes,
             target: None, line_pipeline, line_bind_group, line_buffer,
             cooldown: 0.0, gui_pipeline, gui_buffer, gui_vertex_count: 0,
-            gui_bind_group, selected: 0, atlas_gui_bind_group, gui_part_count: 0}
+            gui_bind_group, selected: 0, atlas_gui_bind_group, gui_part_count: 0, 
+            hotbar_part_count: 0, font_gui_bind_group, frames: 0, fps_timer: 0.0, fps: 0.0}
     }
 
     pub fn add_chunk(&mut self, vertices: &[Vertex], indices: &[u32], cx: i32, cz: i32) {
@@ -328,6 +363,13 @@ impl Renderer {
             gui.extend(iso_cube((sw / 2.0 - hotbar_w / 2.0).floor() + (2 + 9 * i) as f32 * hotbar_scale,
                 (sh - sh / 6.0).floor() + 1.5 * hotbar_scale, 6.0 * hotbar_scale, b.top, b.side, sw, sh));
         }
+        self.hotbar_part_count = gui.len() as u32;
+        // text
+        let p = self.camera_position();
+        let xyz = format!("X: {:.1} Y: {:.1} Z: {:.1}", p.x, p.y, p.z);
+        gui.extend(text(10.0, 50.0, &xyz, sw, sh, [1.0, 1.0, 1.0, 1.0], SCALE));
+        let fps = format!("FPS: {:.0}", self.fps);
+        gui.extend(text(10.0, 50.0 + SCALE * 20.0, &fps, sw, sh, [1.0, 1.0, 1.0, 1.0], SCALE));
         self.queue.write_buffer(&self.gui_buffer, 0, bytemuck::cast_slice(&gui));
         self.gui_vertex_count = gui.len() as u32;
     }
@@ -368,6 +410,14 @@ impl Renderer {
             }
         }
 
+        self.frames += 1;
+        self.fps_timer += dt;
+        if self.fps_timer >= 0.5 {
+            self.fps = self.frames as f32 / self.fps_timer;
+            self.frames = 0;
+            self.fps_timer = 0.0;
+        }
+
         if let Some((hit, _)) = self.target {
             let mut vertices = outline_vertices(hit, 0.002);
             vertices.extend(outline_vertices(hit, 0.003));
@@ -382,6 +432,7 @@ impl Renderer {
         if width > 0 && height > 0 {
             self.config.width = width;
             self.config.height = height;
+            self.config.present_mode = Mailbox;
             self.surface.configure(&self.device, &self.config);
             let matrix: glam::prelude::Mat4 = self.camera.matrix((width as f32) / (height as f32));
             self.queue.write_buffer(&self.camera_buffer, 0, bytemuck::cast_slice(&matrix.to_cols_array()));
@@ -436,7 +487,9 @@ impl Renderer {
         pass.set_vertex_buffer(0, self.gui_buffer.slice(..));
         pass.draw(0..self.gui_part_count, 0..1);
         pass.set_bind_group(0, &self.atlas_gui_bind_group, &[]);
-        pass.draw(self.gui_part_count..self.gui_vertex_count, 0..1);
+        pass.draw(self.gui_part_count..self.hotbar_part_count, 0..1);
+        pass.set_bind_group(0, &self.font_gui_bind_group, &[]);
+        pass.draw(self.hotbar_part_count..self.gui_vertex_count, 0..1);
         drop(pass);
 
         self.queue.submit([encoder.finish()]);

@@ -1,4 +1,5 @@
 pub const SCALE: f32 = 3.0;
+const WHITE_PX: (f32, f32) = (1.0, 0.0);
 
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -24,7 +25,7 @@ pub fn to_clip(px: f32, py: f32, w: f32, h: f32) -> [f32; 2] {
     [cx, cy]
 }
 
-pub fn _rect(x: f32, y: f32, w: f32, h: f32, colour: [f32; 4], screen_w: f32, screen_h: f32, uv: [f32; 2]) -> Vec<GuiVertex> {
+pub fn rect(x: f32, y: f32, w: f32, h: f32, colour: [f32; 4], screen_w: f32, screen_h: f32, uv: [f32; 2]) -> Vec<GuiVertex> {
     sprite(x, y, w, h, uv, uv, colour, screen_w, screen_h)
 }
 
@@ -76,4 +77,61 @@ pub fn iso_cube(x: f32, y: f32, s: f32, top: [f32; 4], side: [f32; 4], screen_w:
     vertices.extend(quad(c, d, e, f, s_min, s_max, [0.6, 0.6, 0.6, 1.0], screen_w, screen_h));
     vertices.extend(quad(d,b, f, g, s_min, s_max, [0.8, 0.8, 0.8, 1.0], screen_w, screen_h));
     vertices
+}
+
+pub fn text(x: f32, y: f32, txt: &str, screen_w: f32, screen_h: f32, colour: [f32; 4], scale: f32) -> Vec<GuiVertex> {
+    let mut vertices: Vec<GuiVertex> = Vec::new();
+    let mut curr_x = 0.0;
+    for b in txt.bytes() {
+        let tl = [x + curr_x, y];
+        let tr = [x + curr_x +  6.0 * scale, y];
+        let bl = [x + curr_x, y + 8.0 * scale];
+        let br = [x + curr_x +  6.0 * scale, y + 8.0 * scale];
+        match b {
+            b'A'..=b'Z' => {
+                let index = (b - b'A') as f32;
+                vertices.extend(quad(tl, tr, bl, br, px_to_uv(index * 6.0, 0.0), px_to_uv(index * 6.0 + 6.0, 8.0), colour, screen_w, screen_h));
+                curr_x += 6.0 * scale;
+            }
+            b'a'..=b'z' => {
+                let index = (b - b'a') as f32;
+                vertices.extend(quad(tl, tr, bl, br, px_to_uv(index * 6.0, 8.0), px_to_uv(index * 6.0 + 6.0, 16.0), colour, screen_w, screen_h));
+                curr_x += 6.0 * scale;
+            }
+            b'0'..=b'9' => {
+                let index = (b - b'0') as f32;
+                vertices.extend(quad(tl, tr, bl, br, px_to_uv(index * 6.0, 16.0), px_to_uv(index * 6.0 + 6.0, 24.0), colour, screen_w, screen_h));
+                curr_x += 6.0 * scale;
+            }
+            b' ' => {
+                vertices.extend(quad(tl, tr, bl, br, px_to_uv(27.0 * 6.0, 0.0), px_to_uv(27.0 * 6.0 + 6.0, 8.0), colour, screen_w, screen_h));
+                curr_x += 6.0 * scale;
+            }
+            b'-' | b'.' => {
+                let (w, top) = if b == b'-' { (3.0, 3.0) } else { (1.0, 7.0) };
+                let uv = px_to_uv(WHITE_PX.0 + 0.5, WHITE_PX.1 + 0.5);
+                let l = x + curr_x;
+                let t = y + top * scale;
+                let r = l + w * scale;
+                let bt = t + scale;
+                vertices.extend(quad([l, t], [r, t], [l, bt], [r, bt], uv, uv, colour, screen_w, screen_h));
+                curr_x += (w + 1.0) * scale;
+            }
+            b':' => {
+                let uv = px_to_uv(WHITE_PX.0 + 0.5, WHITE_PX.1 + 0.5);
+                let l = x + curr_x;
+                let r = l + scale;
+                for row in [2.0, 6.0] {
+                    let t = y + row * scale;
+                    let bt = t + scale;
+                    vertices.extend(quad([l, t], [r, t], [l, bt], [r, bt], uv, uv, colour, screen_w, screen_h));
+                }
+                curr_x += 2.0 * scale;
+            }
+            _ => {}
+        }
+    }
+    let mut out = rect(x - 3.0 * scale, y - 3.0 * scale, curr_x + 6.0 * scale, 14.0 * scale, [0.0, 0.0, 0.0, 0.5], screen_w, screen_h, px_to_uv(WHITE_PX.0 + 0.5, WHITE_PX.1 + 0.5));
+    out.extend(vertices);
+    out
 }
