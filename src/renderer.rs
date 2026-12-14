@@ -1,6 +1,6 @@
 use std::{collections::HashMap, sync::Arc};
 use winit::window::Window;
-use wgpu::{PresentMode::Mailbox, util::DeviceExt};
+use wgpu::{PresentMode, util::DeviceExt};
 use crate::{block::{self, Blocks}, camera::{Camera, raycast}, chunk::WIDTH, gui::{GuiVertex, SCALE, iso_cube, px_to_uv, sprite, text}, input::Input, mesher, player::{Player, check_collide}, textures::{Atlas, mipmaps}, vertex::Vertex, world::World};
 
 pub struct Renderer {
@@ -47,7 +47,8 @@ impl Renderer {
         println!("GPU: {}", adapter.get_info().name);
         let (device, queue) =
             pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
-        let config = surface.get_default_config(&adapter, size.width, size.height).unwrap();
+        let mut config = surface.get_default_config(&adapter, size.width, size.height).unwrap();
+        config.present_mode = PresentMode::Immediate;
         surface.configure(&device, &config);
         let shader = device.create_shader_module(wgpu::include_wgsl!("shader.wgsl"));
         let gui_shader = device.create_shader_module(wgpu::include_wgsl!("gui.wgsl"));
@@ -147,10 +148,10 @@ impl Renderer {
         });
         let chunk_meshes: HashMap<(i32, i32), ChunkMesh> = HashMap::new();
         let camera: Camera = Camera::new();
-        let matrix: glam::prelude::Mat4 = camera.matrix((config.width as f32) / (config.height as f32));
+        let uniform = camera_uniform(&camera, (config.width as f32) / (config.height as f32));
         let camera_buffer: wgpu::Buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: None,
-            contents: bytemuck::cast_slice(&matrix.to_cols_array()),
+            contents: bytemuck::cast_slice(&uniform),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
         let line_bind_group: wgpu::BindGroup = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -424,18 +425,17 @@ impl Renderer {
             self.queue.write_buffer(&self.line_buffer, 0, bytemuck::cast_slice(&vertices));
         }
         
-        let matrix: glam::prelude::Mat4 = self.camera.matrix((self.config.width as f32) / (self.config.height as f32));
-        self.queue.write_buffer(&self.camera_buffer, 0, bytemuck::cast_slice(&matrix.to_cols_array()));
+        let uniform = camera_uniform(&self.camera, (self.config.width as f32) / (self.config.height as f32));
+        self.queue.write_buffer(&self.camera_buffer, 0, bytemuck::cast_slice(&uniform));
     }
 
     pub fn resize(&mut self, width: u32, height: u32) {
         if width > 0 && height > 0 {
             self.config.width = width;
             self.config.height = height;
-            self.config.present_mode = Mailbox;
             self.surface.configure(&self.device, &self.config);
-            let matrix: glam::prelude::Mat4 = self.camera.matrix((width as f32) / (height as f32));
-            self.queue.write_buffer(&self.camera_buffer, 0, bytemuck::cast_slice(&matrix.to_cols_array()));
+            let uniform = camera_uniform(&self.camera, (width as f32) / (height as f32));
+            self.queue.write_buffer(&self.camera_buffer, 0, bytemuck::cast_slice(&uniform));
             self.depth_view = create_depth_view(&self.device, width, height);
         }
     }
@@ -560,6 +560,17 @@ fn create_depth_view(device: &wgpu::Device, width: u32, height: u32) -> wgpu::Te
         view_formats: &[],
         texture_binding_view_dimension: None,
     }).create_view(&wgpu::TextureViewDescriptor::default())
+}
+
+fn camera_uniform(camera: &Camera, aspect: f32) -> [f32; 20] {
+    let m = camera.matrix(aspect).to_cols_array();
+    let p = camera.position;
+    let mut out = [0.0f32; 20];
+    out[..16].copy_from_slice(&m);
+    out[16] = p.x;
+    out[17] = p.y;
+    out[18] = p.z;
+    out
 }
 
 const EDGES: [(usize, usize); 12] = [

@@ -148,7 +148,7 @@ impl ApplicationHandler for App {
                     renderer.update_camera(&mut &self.input, dt, &mut self.player, &mut self.world, &self.blocks);
                     renderer.set_selected(&mut &self.input);
                     renderer.update_gui(&self.blocks);
-                    update_chunks(renderer, &mut self.world, &mut self.blocks);
+                    update_chunks(renderer, &mut self.world, &self.blocks);
                     self.input.mouse_dx = 0.0;
                     self.input.mouse_dy = 0.0;
                     self.input.selected_slot = None;

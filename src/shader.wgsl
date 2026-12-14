@@ -9,15 +9,19 @@ struct VertexOutput {
     @location(2) uv: vec2<f32>,
 }
 
-@group(0) @binding(0) var<uniform> camera: mat4x4<f32>;
+struct Camera {
+    view_proj: mat4x4<f32>,
+    position: vec4<f32>
+}
+
+@group(0) @binding(0) var<uniform> camera: Camera;
 @group(0) @binding(1) var atlas: texture_2d<f32>;
 @group(0) @binding(2) var atlas_sampler: sampler;
 
 @vertex fn vertex (@location(0) position: vec3<f32>, @location(1) colour: vec3<f32>, @location(2) uv: vec2<f32>) -> VertexOutput {
-    let clip = camera * vec4<f32>(position, 1.0);
     var out: VertexOutput;
-    out.position = clip;
-    out.depth = clip.w;
+    out.position = camera.view_proj * vec4<f32>(position, 1.0);
+    out.depth = distance(position, camera.position.xyz);
     out.colour = colour;
     out.uv = uv;
     return out;
