@@ -1,5 +1,3 @@
-const FOG_START: f32 = 200.0;
-const FOG_END: f32 = 320.0;
 const SKY: vec3<f32> = vec3<f32>(0.2, 0.5, 0.9);
 
 struct VertexOutput { 
@@ -11,7 +9,8 @@ struct VertexOutput {
 
 struct Camera {
     view_proj: mat4x4<f32>,
-    position: vec4<f32>
+    position: vec4<f32>,
+    fog: vec4<f32>,
 }
 
 @group(0) @binding(0) var<uniform> camera: Camera;
@@ -28,7 +27,7 @@ struct Camera {
 }
 
 @fragment fn fragment (in: VertexOutput) -> @location(0) vec4<f32> {
-    let fog = clamp((in.depth - FOG_START) / (FOG_END - FOG_START), 0.0, 1.0);
+    let fog = clamp((in.depth - camera.fog.x) / (camera.fog.y - camera.fog.x), 0.0, 1.0);
     let texel = textureSample(atlas, atlas_sampler, in.uv);
     return vec4<f32>(mix(in.colour * texel.rgb, SKY, fog), 1.0);
 }

@@ -1,7 +1,8 @@
 use std::{collections::HashMap, sync::Arc};
+use glam::{Vec3, Vec4};
 use winit::window::Window;
 use wgpu::{PresentMode, util::DeviceExt};
-use crate::{block::{self, Blocks}, camera::{Camera, raycast}, chunk::WIDTH, gui::{GuiVertex, SCALE, iso_cube, px_to_uv, sprite, text}, input::Input, mesher, player::{Player, check_collide}, textures::{Atlas, mipmaps}, vertex::Vertex, world::World};
+use crate::{block::{self, Blocks}, camera::{Camera, box_visible, frustum_planes, raycast}, chunk::{RENDER_DISTANCE, WIDTH}, gui::{GuiVertex, SCALE, iso_cube, px_to_uv, sprite, text}, input::Input, mesher, player::{Player, check_collide}, textures::{Atlas, mipmaps}, vertex::Vertex, world::World};
 
 pub struct Renderer {
     surface: wgpu::Surface<'static>,
@@ -31,6 +32,7 @@ pub struct Renderer {
     frames: u32,
     fps_timer: f32,
     fps: f32,
+    frustum: [Vec4; 6],
 }
 
 impl Renderer {
@@ -302,12 +304,14 @@ impl Renderer {
             }],
         });
         let depth_view: wgpu::TextureView = create_depth_view(&device, config.width, config.height);
+        let frustum = [Vec4::ZERO; 6];
         Self { surface, device, queue, config, pipeline, camera_buffer, 
             camera_bind_group, depth_view, camera, chunk_meshes,
             target: None, line_pipeline, line_bind_group, line_buffer,
             cooldown: 0.0, gui_pipeline, gui_buffer, gui_vertex_count: 0,
             gui_bind_group, selected: 0, atlas_gui_bind_group, gui_part_count: 0, 
-            hotbar_part_count: 0, font_gui_bind_group, frames: 0, fps_timer: 0.0, fps: 0.0}
+            hotbar_part_count: 0, font_gui_bind_group, frames: 0, fps_timer: 0.0,
+            fps: 0.0, frustum}
     }
 
     pub fn add_chunk(&mut self, vertices: &[Vertex], indices: &[u32], cx: i32, cz: i32) {
@@ -322,7 +326,13 @@ impl Renderer {
             usage: wgpu::BufferUsages::VERTEX,
         });
         let index_count: u32 = indices.len() as u32;
-        let chunk_mesh: ChunkMesh = ChunkMesh::new(vertex_buffer, index_buffer, index_count);
+        let mut min = Vec3::splat(f32::MAX);
+        let mut max = Vec3::splat(f32::MIN);
+        for v in vertices {
+            min = min.min(Vec3::from(v.position));
+            max = max.max(Vec3::from(v.position));
+        }
+        let chunk_mesh: ChunkMesh = ChunkMesh::new(vertex_buffer, index_buffer, index_count, min, max);
         self.chunk_meshes.insert((cx, cz),chunk_mesh);
     }
 
@@ -427,6 +437,7 @@ impl Renderer {
         
         let uniform = camera_uniform(&self.camera, (self.config.width as f32) / (self.config.height as f32));
         self.queue.write_buffer(&self.camera_buffer, 0, bytemuck::cast_slice(&uniform));
+        self.frustum = frustum_planes(self.camera.matrix((self.config.width as f32) / (self.config.height as f32)));
     }
 
     pub fn resize(&mut self, width: u32, height: u32) {
@@ -472,6 +483,9 @@ impl Renderer {
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, &self.camera_bind_group, &[]);
         for chunk_mesh in self.chunk_meshes.values() {
+            if !box_visible(&self.frustum, chunk_mesh.min, chunk_mesh.max) {
+                continue;
+            }
             pass.set_index_buffer(chunk_mesh.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
             pass.set_vertex_buffer(0, chunk_mesh.vertex_buffer.slice(..));
             pass.draw_indexed(0..chunk_mesh.index_count, 0, 0..1);
@@ -539,12 +553,14 @@ impl Renderer {
 pub struct ChunkMesh {
     pub vertex_buffer: wgpu::Buffer,
     pub index_buffer: wgpu::Buffer,
-    pub index_count: u32
+    pub index_count: u32,
+    pub min: Vec3,
+    pub max: Vec3,
 }
 
 impl ChunkMesh {
-    pub fn new (vertex_buffer: wgpu::Buffer, index_buffer: wgpu::Buffer, index_count: u32) -> ChunkMesh {
-        Self {vertex_buffer, index_buffer, index_count}
+    pub fn new (vertex_buffer: wgpu::Buffer, index_buffer: wgpu::Buffer, index_count: u32, min: Vec3, max: Vec3) -> ChunkMesh {
+        Self {vertex_buffer, index_buffer, index_count, min, max}
     }
 }
 
@@ -562,14 +578,17 @@ fn create_depth_view(device: &wgpu::Device, width: u32, height: u32) -> wgpu::Te
     }).create_view(&wgpu::TextureViewDescriptor::default())
 }
 
-fn camera_uniform(camera: &Camera, aspect: f32) -> [f32; 20] {
+fn camera_uniform(camera: &Camera, aspect: f32) -> [f32; 24] {
+    let radius = RENDER_DISTANCE as f32 * WIDTH as f32;
     let m = camera.matrix(aspect).to_cols_array();
     let p = camera.position;
-    let mut out = [0.0f32; 20];
+    let mut out = [0.0f32; 24];
     out[..16].copy_from_slice(&m);
     out[16] = p.x;
     out[17] = p.y;
     out[18] = p.z;
+    out[20] = radius * 0.7;
+    out[21] = radius * 0.9;
     out
 }
 

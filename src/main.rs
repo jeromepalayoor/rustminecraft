@@ -13,6 +13,7 @@ mod biome;
 mod terrain;
 mod gui;
 mod tree;
+mod chunk_loader;
 
 use renderer::Renderer;
 use winit::event::MouseScrollDelta::LineDelta;
@@ -24,7 +25,8 @@ use winit::event_loop::{ActiveEventLoop, EventLoop};
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{Window, WindowId, CursorGrabMode};
 use crate::block::Blocks;
-use crate::chunk::{Chunk, WIDTH, RENDER_DISTANCE};
+use crate::chunk::{WIDTH, RENDER_DISTANCE};
+use crate::chunk_loader::ChunkLoader;
 use crate::input::Input;
 use crate::player::Player;
 use crate::textures::Atlas;
@@ -40,6 +42,7 @@ struct App {
     world: World,
     blocks: Blocks,
     player: Player,
+    loader: ChunkLoader,
 }
 
 impl ApplicationHandler for App {
@@ -148,7 +151,7 @@ impl ApplicationHandler for App {
                     renderer.update_camera(&mut &self.input, dt, &mut self.player, &mut self.world, &self.blocks);
                     renderer.set_selected(&mut &self.input);
                     renderer.update_gui(&self.blocks);
-                    update_chunks(renderer, &mut self.world, &self.blocks);
+                    update_chunks(renderer, &mut self.world, &self.blocks, &mut self.loader);
                     self.input.mouse_dx = 0.0;
                     self.input.mouse_dy = 0.0;
                     self.input.selected_slot = None;
@@ -201,12 +204,11 @@ fn main() {
     event_loop.run_app(&mut app).unwrap();
 }
 
-fn update_chunks(renderer: &mut Renderer, world: &mut World, blocks: &Blocks) {
+fn update_chunks(renderer: &mut Renderer, world: &mut World, blocks: &Blocks, loader: &mut ChunkLoader) {
     let pos = renderer.camera_position();
     let ccx = (pos.x / WIDTH as f32).floor() as i32;
     let ccz = (pos.z / WIDTH as f32).floor() as i32;
     let mut missing: Vec<(i32, i32)> = Vec::new();
-    let start = Instant::now();
     for cx in ccx-RENDER_DISTANCE-1..=ccx+RENDER_DISTANCE+1 {
         for cz in ccz-RENDER_DISTANCE-1..=ccz+RENDER_DISTANCE+1 {
             if ((ccz - cz) * (ccz - cz) + (ccx - cx) * (ccx - cx)) > (RENDER_DISTANCE + 1) * (RENDER_DISTANCE + 1) {
@@ -219,12 +221,17 @@ fn update_chunks(renderer: &mut Renderer, world: &mut World, blocks: &Blocks) {
     }
     missing.sort_by_key(|&(cx, cz)| (cx - ccx).pow(2) + (cz - ccz).pow(2));
     for (cx, cz) in missing {
-        let new_chunk = Chunk::new(cx, cz);
-        world.add_chunk(new_chunk, cx, cz);
-        if start.elapsed() > Duration::from_millis(5) {
+        if loader.pending_count() >= 48 {
             break
         }
+        loader.request(cx, cz);
     }
+    while let Some(chunk) = loader.poll() {
+        let cx: i32 = chunk.cx;
+        let cz: i32 = chunk.cz;
+        world.add_chunk(chunk, cx, cz);
+    }
+
     let mut missing: Vec<(i32, i32)> = Vec::new();
     let start = Instant::now();
     for cx in ccx-RENDER_DISTANCE..=ccx+RENDER_DISTANCE {
@@ -241,7 +248,7 @@ fn update_chunks(renderer: &mut Renderer, world: &mut World, blocks: &Blocks) {
     }
     missing.sort_by_key(|&(cx, cz)| (cx - ccx).pow(2) + (cz - ccz).pow(2));
     for (cx, cz) in missing {
-        if let Some(chunk) = world.get_chunk(cx, cz) {
+        if let Some(chunk) = world.get_chunk(cx, cz) && neighbours_loaded(world, cx, cz) {
             let (vertices, indices) =  mesher::build_mesh(&chunk, &world, &blocks);
             renderer.add_chunk(&vertices, &indices, cx, cz);
         }
@@ -268,3 +275,7 @@ fn update_chunks(renderer: &mut Renderer, world: &mut World, blocks: &Blocks) {
     }
 }
 
+fn neighbours_loaded(world: &World, cx: i32, cz: i32) -> bool {
+    world.get_chunk(cx - 1, cz).is_some() && world.get_chunk(cx + 1, cz).is_some() && 
+    world.get_chunk(cx, cz + 1).is_some() && world.get_chunk(cx, cz - 1).is_some()
+}

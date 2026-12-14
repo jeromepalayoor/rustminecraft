@@ -1,7 +1,8 @@
 use std::f32::consts::PI;
 use glam::camera::rh::{proj::directx::perspective, view::look_at_mat4};
-use glam::{Mat4, Vec3};
+use glam::{Mat4, Vec3, Vec4};
 use crate::block::Blocks;
+use crate::chunk::{RENDER_DISTANCE, WIDTH};
 use crate::input::Input;
 use crate::world::World;
 
@@ -24,7 +25,8 @@ impl Camera {
         let look = self.forward();
         let view = look_at_mat4(self.position, self.position + look, Vec3::Y);
         let fov_y = 110.0_f32.to_radians();
-        let projection = perspective(fov_y,  aspect, 0.05, 500.0);
+        let far = RENDER_DISTANCE as f32 * WIDTH as f32 + 100.0;
+        let projection = perspective(fov_y, aspect, 0.05, far);
         projection * view
     }
 
@@ -85,4 +87,29 @@ pub fn raycast(eye: Vec3, dir: Vec3, world: &World, blocks: &Blocks) -> Option<(
         }
         prev = (block_x, block_y, block_z);
     }
+}
+
+pub fn frustum_planes(m: Mat4) -> [Vec4; 6] {
+    let r0 = m.row(0);
+    let r1 = m.row(1);
+    let r2 = m.row(2);
+    let r3 = m.row(3);
+    [r3 + r0,
+    r3 - r0,
+    r3 + r1,
+    r3 - r1,
+    r2,
+    r3- r2]
+}
+
+pub fn box_visible(planes: &[Vec4; 6], min: Vec3, max: Vec3) -> bool {
+    for p in planes {
+        let x = if p.x >= 0.0 { max.x } else { min.x };
+        let y = if p.y >= 0.0 { max.y } else { min.y };
+        let z = if p.z >= 0.0 { max.z } else { min.z };
+        if p.x * x + p.y * y + p.z * z + p.w < 0.0 {
+            return false;
+        }
+    }
+    true
 }
