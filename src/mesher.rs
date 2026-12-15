@@ -96,12 +96,12 @@ fn add_face(vertices: &mut Vec<Vertex>, indices: &mut Vec<u32>, corners: [[f32; 
     if flip {
         indices.push(base + 2);
         indices.push(base + 1);
-        indices.push(base + 0);
+        indices.push(base);
         indices.push(base + 3);
         indices.push(base + 1);
         indices.push(base + 2);
     } else {
-        indices.push(base + 0);
+        indices.push(base);
         indices.push(base + 1);
         indices.push(base + 2);
         indices.push(base + 2);

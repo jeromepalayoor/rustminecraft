@@ -82,14 +82,13 @@ impl Chunk {
                 }
                 
                 
-                if surface == block::SAND && h > SEA_LEVEL && h < SEA_LEVEL + 20 && biomes[x][z] == Biome::Desert{
-                    if hash(wx, wz, 123000u32.wrapping_mul(SEED)) % 1000 <= 2 {
+                if surface == block::SAND && h > SEA_LEVEL && h < SEA_LEVEL + 20 && biomes[x][z] == Biome::Desert
+                    && hash(wx, wz, 123000u32.wrapping_mul(SEED)) % 1000 <= 2 {
                         let i = hash(wx, wz, 123000u32.wrapping_mul(SEED)) % 3;
                         for idx in 1..=i+1 {
                             chunk.set(x, h + idx as usize, z, block::CACTUS);
                         }
                     }
-                }
             }
         }
 

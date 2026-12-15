@@ -16,7 +16,7 @@ impl GuiVertex {
 }
 
 pub fn px_to_uv(px: f32, py: f32) -> [f32; 2] {
-    return [px / 256.0, py / 256.0];
+    [px / 256.0, py / 256.0]
 }
 
 pub fn to_clip(px: f32, py: f32, w: f32, h: f32) -> [f32; 2] {

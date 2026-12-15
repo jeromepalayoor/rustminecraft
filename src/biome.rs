@@ -46,7 +46,6 @@ pub fn biome_at(wx: i32, wz: i32) -> Biome {
 }
 
 pub fn surface_at(wx: i32, wz: i32, h: usize, relief: f32, biome: Biome) -> block::BlockId {
-    let surface = 
     if h >= SNOW_LEVEL {
         block::SNOW
     } else if relief > 0.3 && ((hash(wx, wz, 839364u32.wrapping_mul(SEED)) % 100) as f32) / 100.0 < (relief - 0.3) / 0.4 {
@@ -61,6 +60,5 @@ pub fn surface_at(wx: i32, wz: i32, h: usize, relief: f32, biome: Biome) -> bloc
         block::SAND
     } else {
         biome.info().surface
-    };
-    surface
+    }
 }

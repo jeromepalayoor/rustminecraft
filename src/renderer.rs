@@ -295,7 +295,7 @@ impl Renderer {
                 texture_binding_view_dimension: None,
             },
             wgpu::util::TextureDataOrder::LayerMajor,
-            &gui_image.as_raw(),
+            gui_image.as_raw(),
         );
         let gui_view = gui_texture.create_view(&wgpu::TextureViewDescriptor::default());
         let gui_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
@@ -340,7 +340,7 @@ impl Renderer {
                 texture_binding_view_dimension: None,
             },
             wgpu::util::TextureDataOrder::LayerMajor,
-            &font_image.as_raw(),
+            font_image.as_raw(),
         );
         let font_view = font_texture.create_view(&wgpu::TextureViewDescriptor::default());
         let font_gui_bind_group: wgpu::BindGroup = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -368,22 +368,22 @@ impl Renderer {
     pub fn add_chunk(&mut self, vertices: &[Vertex], indices: &[u32], cx: i32, cz: i32, water_v: &[Vertex], water_i: &[u32]) {
         let index_buffer: wgpu::Buffer = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: None,
-            contents: bytemuck::cast_slice(&indices),
+            contents: bytemuck::cast_slice(indices),
             usage: wgpu::BufferUsages::INDEX,
         });
         let vertex_buffer: wgpu::Buffer = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: None,
-            contents: bytemuck::cast_slice(&vertices),
+            contents: bytemuck::cast_slice(vertices),
             usage: wgpu::BufferUsages::VERTEX,
         });
         let water_index_buffer: wgpu::Buffer = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: None,
-            contents: bytemuck::cast_slice(&water_i),
+            contents: bytemuck::cast_slice(water_i),
             usage: wgpu::BufferUsages::INDEX,
         });
         let water_vertex_buffer: wgpu::Buffer = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: None,
-            contents: bytemuck::cast_slice(&water_v),
+            contents: bytemuck::cast_slice(water_v),
             usage: wgpu::BufferUsages::VERTEX,
         });
         let index_count: u32 = indices.len() as u32;
@@ -413,7 +413,7 @@ impl Renderer {
         let w  = 7.0 * SCALE;
         let h  = 7.0 * SCALE;
         gui.extend(sprite((sw / 2.0 - w / 2.0).floor() , (sh / 2.0 - h / 2.0).floor(), w, h,
-            uv_min, uv_max,[1.0, 1.0, 1.0, 1.0], sw as f32, sh as f32));
+            uv_min, uv_max,[1.0, 1.0, 1.0, 1.0], sw, sh));
         // hotbar
         let hotbar_scale = SCALE * 3.0;
         let uv_min = px_to_uv(0.0, 7.0);
@@ -421,7 +421,7 @@ impl Renderer {
         let hotbar_w  = 82.0 * hotbar_scale;
         let h  = 10.0 * hotbar_scale;
         gui.extend(sprite((sw / 2.0 - hotbar_w / 2.0).floor() , (sh - sh / 6.0).floor(), hotbar_w, h,
-            uv_min, uv_max,[1.0, 1.0, 1.0, 1.0], sw as f32, sh as f32));
+            uv_min, uv_max,[1.0, 1.0, 1.0, 1.0], sw, sh));
         // selected hotbar
         let uv_min = px_to_uv(0.0, 17.0);
         let uv_max = px_to_uv(12.0, 29.0);
@@ -429,7 +429,7 @@ impl Renderer {
         let h  = 12.0 * hotbar_scale;
         gui.extend(sprite((sw / 2.0 - hotbar_w / 2.0 + (self.selected as f32 * 9.0 - 1.0) * hotbar_scale).floor(),
             (sh - sh / 6.0 - 1.0 * hotbar_scale).floor(), w, h, uv_min, uv_max,
-            [1.0, 1.0, 1.0, 1.0], sw as f32, sh as f32));
+            [1.0, 1.0, 1.0, 1.0], sw, sh));
         self.gui_part_count = gui.len() as u32;
         // block icons
         for i in 0..9 {
@@ -449,10 +449,7 @@ impl Renderer {
     }
 
     pub fn set_selected(&mut self, input: &mut &Input) {
-        match input.selected_slot {
-            Some(s) => self.selected = s as usize,
-            None => {}
-        }
+        if let Some(s) = input.selected_slot { self.selected = s as usize }
         if input.scroll > 0 {
             self.selected = (self.selected + 9 - 1) % 9;
         } else if input.scroll < 0 {

@@ -56,7 +56,7 @@ impl MeshLoader {
         match self.result_rx.try_recv() {
             Ok(r) => {
                 self.pending.remove(&(r.cx, r.cz));
-                return Some(r)
+                Some(r)
             },
             _ => None
         }

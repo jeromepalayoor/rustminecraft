@@ -71,13 +71,12 @@ impl ApplicationHandler for App {
             WindowEvent::CloseRequested => event_loop.exit(),
             WindowEvent::KeyboardInput { event, .. } => {
                 let pressed: bool = event.state == ElementState::Pressed;
-                if event.physical_key == PhysicalKey::Code(KeyCode::Escape) && pressed {
-                    if let Some(window) = &self.window {
+                if event.physical_key == PhysicalKey::Code(KeyCode::Escape) && pressed
+                    && let Some(window) = &self.window {
                         self.mouse_captured = false;
                         self.input = Input::default();
                         set_mouse_capture(window, false);
                     }
-                }
                 if (event.physical_key == PhysicalKey::Code(KeyCode::KeyP)) && pressed && self.mouse_captured && !event.repeat{
                     self.player.is_flying = !self.player.is_flying;
                 }
@@ -132,11 +131,8 @@ impl ApplicationHandler for App {
                 }
             }
             WindowEvent::MouseWheel {delta, ..} => {
-                match delta {
-                    LineDelta(_, y) => {
-                        self.input.scroll = y.floor() as i32;
-                    }
-                    _ => {}
+                if let LineDelta(_, y) = delta {
+                    self.input.scroll = y.floor() as i32;
                 }
             }
             WindowEvent::Resized(size) => {
@@ -172,29 +168,24 @@ impl ApplicationHandler for App {
                     window.request_redraw();
                 }
             }
-            WindowEvent::Focused(focused) => {
-                if !focused {
+            WindowEvent::Focused(focused)
+                if !focused => {
                     if let Some(window) = &self.window {
                         set_mouse_capture(window, false);
                         self.mouse_captured = false;
                     }
                     self.input = Input::default();
                 }
-            }
             _ => {}
         }
     }
 
     fn device_event(&mut self, _event_loop: &ActiveEventLoop, _id: DeviceId, event: DeviceEvent) {
-        match event {
-            DeviceEvent::MouseMotion { delta } => {
-                if self.mouse_captured {
-                    self.input.mouse_dx += delta.0 as f32;
-                    self.input.mouse_dy += delta.1 as f32;
-                }
+        if let DeviceEvent::MouseMotion { delta } = event
+            && self.mouse_captured {
+                self.input.mouse_dx += delta.0 as f32;
+                self.input.mouse_dy += delta.1 as f32;
             }
-            _ => {}
-        }
     }
 }
 
@@ -244,11 +235,10 @@ fn update_chunks(renderer: &mut Renderer, world: &mut World, loader: &mut ChunkL
             if ((ccz - cz) * (ccz - cz) + (ccx - cx) * (ccx - cx)) > RENDER_DISTANCE * RENDER_DISTANCE {
                 continue;
             }
-            if !renderer.has_chunk(cx, cz) {
-                if world.get_chunk(cx, cz).is_some() {
+            if !renderer.has_chunk(cx, cz)
+                && world.get_chunk(cx, cz).is_some() {
                     missing.push((cx, cz));
                 }
-            }
         }
     }
     missing.sort_by_key(|&(cx, cz)| (cx - ccx).pow(2) + (cz - ccz).pow(2));

@@ -40,7 +40,7 @@ impl ChunkLoader {
         match self.result_rx.try_recv() {
             Ok(c) => {
                 self.pending.remove(&(c.cx, c.cz));
-                return Some(c)
+                Some(c)
             },
             _ => None
         }
