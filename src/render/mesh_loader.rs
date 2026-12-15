@@ -1,6 +1,6 @@
 use std::{collections::HashSet, sync::{Arc, mpsc}, thread};
 
-use crate::{block::Blocks, chunk::Chunk, mesher, vertex::Vertex};
+use crate::{world::block::Blocks, world::chunk::Chunk, render::mesher, render::vertex::Vertex};
 
 pub struct MeshRequest {
     pub cx: i32,

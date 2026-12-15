@@ -1,4 +1,4 @@
-use crate::textures::Atlas;
+use crate::render::textures::Atlas;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct BlockId(pub u16);

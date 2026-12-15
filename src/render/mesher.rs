@@ -1,4 +1,4 @@
-use crate::{block::{BlockId, BlockInfo, Blocks}, chunk::{Chunk, HEIGHT, WIDTH}, noise, vertex::Vertex};
+use crate::{world::block::{BlockId, BlockInfo, Blocks}, world::chunk::{Chunk, HEIGHT, WIDTH}, world::noise, render::vertex::Vertex};
 
 const UV_DEFAULT: [[f32; 2]; 4] = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]];
 const UV_POS_Z: [[f32; 2]; 4] = [[0.0, 1.0], [1.0, 1.0], [0.0, 0.0], [1.0, 0.0]];

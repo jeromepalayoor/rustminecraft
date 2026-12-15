@@ -1,14 +1,14 @@
-use crate::biome::Biome;
-use crate::biome::biome_at;
-use crate::biome::surface_at;
-use crate::block;
-use crate::noise;
-use crate::noise::hash;
-use crate::terrain::relief_at;
-use crate::terrain::smoothstep;
-use crate::tree::TREE_RADIUS;
-use crate::tree::tree_at;
-use crate::tree::tree_blocks;
+use crate::world::biome::Biome;
+use crate::world::biome::biome_at;
+use crate::world::biome::surface_at;
+use crate::world::block;
+use crate::world::noise;
+use crate::world::noise::hash;
+use crate::world::terrain::relief_at;
+use crate::world::terrain::smoothstep;
+use crate::world::tree::TREE_RADIUS;
+use crate::world::tree::tree_at;
+use crate::world::tree::tree_blocks;
 
 pub const WIDTH: usize = 16;   // x and z
 pub const HEIGHT: usize = 384;  // y

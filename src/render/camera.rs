@@ -1,7 +1,7 @@
 use std::f32::consts::PI;
 use glam::camera::rh::{proj::directx::perspective_infinite_reverse, view::look_at_mat4};
 use glam::{Mat4, Vec3, Vec4};
-use crate::block::Blocks;
+use crate::world::block::Blocks;
 use crate::input::Input;
 use crate::world::World;
 

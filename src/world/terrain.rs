@@ -1,4 +1,4 @@
-use crate::{chunk::SEED, noise::fbm};
+use crate::{world::chunk::SEED, world::noise::fbm};
 
 pub fn relief_at(wx: i32, wz: i32) -> f32 {
     let n: f32 = fbm(wx as f32 * 0.001, wz as f32 * 0.001, 294561u32.wrapping_mul(SEED), 3);

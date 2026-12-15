@@ -1,7 +1,7 @@
-use crate::block::{self, BlockId};
-use crate::chunk::{SEA_LEVEL, SEED, SNOW_BAND, SNOW_LEVEL};
-use crate::noise::{fbm, hash};
-use crate::tree::TreeKind;
+use crate::world::block::{self, BlockId};
+use crate::world::chunk::{SEA_LEVEL, SEED, SNOW_BAND, SNOW_LEVEL};
+use crate::world::noise::{fbm, hash};
+use crate::world::tree::TreeKind;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Biome {

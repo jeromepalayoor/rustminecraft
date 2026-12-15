@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::sync::mpsc;
 use std::thread;
 
-use crate::chunk::Chunk;
+use crate::world::chunk::Chunk;
 
 pub struct ChunkLoader {
     request_tx: mpsc::Sender<(i32, i32)>,

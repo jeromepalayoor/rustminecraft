@@ -1,8 +1,15 @@
+pub mod camera;
+pub mod gui;
+pub mod mesher;
+pub mod mesh_loader;
+pub mod textures;
+pub mod vertex;
+
 use std::{collections::HashMap, sync::Arc};
 use glam::{Vec3, Vec4};
 use winit::window::Window;
 use wgpu::{PresentMode, util::DeviceExt};
-use crate::{block::{self, Blocks}, camera::{Camera, box_visible, frustum_planes, raycast}, chunk::{RENDER_DISTANCE, WIDTH}, gui::{GuiVertex, SCALE, iso_cube, px_to_uv, sprite, text}, input::Input, mesher, player::{Player, check_collide}, textures::{Atlas, mipmaps}, vertex::Vertex, world::World};
+use crate::{input::Input, player::{Player, check_collide}, render::{camera::{Camera, box_visible, frustum_planes, raycast}, gui::{GuiVertex, SCALE, iso_cube, px_to_uv, sprite, text}, textures::{Atlas, mipmaps}, vertex::Vertex}, world::{World, block::{self, Blocks}, chunk::{RENDER_DISTANCE, WIDTH}}};
 
 pub struct Renderer {
     surface: wgpu::Surface<'static>,

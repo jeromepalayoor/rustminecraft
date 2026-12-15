@@ -1,22 +1,9 @@
-mod renderer;
-mod camera;
 mod input;
-mod block;
-mod chunk;
-mod vertex;
-mod mesher;
 mod world;
-mod noise;
-mod textures;
 mod player;
-mod biome;
-mod terrain;
-mod gui;
-mod tree;
-mod chunk_loader;
-mod mesh_loader;
+mod render;
 
-use renderer::Renderer;
+use render::Renderer;
 use winit::event::MouseScrollDelta::LineDelta;
 use std::sync::Arc;
 use std::time::{Instant};
@@ -25,13 +12,13 @@ use winit::event::{DeviceEvent, DeviceId, ElementState, MouseButton, WindowEvent
 use winit::event_loop::{ActiveEventLoop, EventLoop};
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{Window, WindowId, CursorGrabMode};
-use crate::block::Blocks;
-use crate::chunk::{WIDTH, RENDER_DISTANCE};
-use crate::chunk_loader::ChunkLoader;
+use crate::world::block::Blocks;
+use crate::world::chunk::{WIDTH, RENDER_DISTANCE};
+use crate::world::chunk_loader::ChunkLoader;
 use crate::input::Input;
-use crate::mesh_loader::{MeshLoader, MeshRequest};
+use crate::render::mesh_loader::{MeshLoader, MeshRequest};
 use crate::player::Player;
-use crate::textures::Atlas;
+use crate::render::textures::Atlas;
 use crate::world::World;
 
 #[derive(Default)]

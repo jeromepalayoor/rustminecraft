@@ -1,6 +1,14 @@
+pub mod biome;
+pub mod block;
+pub mod chunk;
+pub mod chunk_loader;
+pub mod noise;
+pub mod terrain;
+pub mod tree;
+
 use std::{collections::HashMap, sync::Arc};
 
-use crate::{block::{self, BlockId}, chunk::{Chunk, HEIGHT, WIDTH}};
+use crate::world::{block::BlockId, chunk::{Chunk, HEIGHT, WIDTH}};
 
 #[derive(Default)]
 pub struct World {

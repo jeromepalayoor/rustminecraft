@@ -1,4 +1,4 @@
-use crate::{biome::{biome_at, surface_at}, block, chunk::{SEED, height_at}, noise::hash, terrain::relief_at};
+use crate::{world::biome::{biome_at, surface_at}, world::block, world::chunk::{SEED, height_at}, world::noise::hash, world::terrain::relief_at};
 
 pub const MAX_TREE_CHANCE: u32 = 50;
 pub const TREE_RADIUS: u32 = 6;

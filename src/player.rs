@@ -1,6 +1,6 @@
 use glam::Vec3;
 
-use crate::{block::Blocks, input::Input, world::World};
+use crate::{world::block::Blocks, input::Input, world::World};
 
 const GRAVITY: f32 = 30.0;
 const FRICTION: f32 = 10.0;
