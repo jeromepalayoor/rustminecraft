@@ -6,7 +6,7 @@ mod render;
 use render::Renderer;
 use winit::event::MouseScrollDelta::LineDelta;
 use std::sync::Arc;
-use std::time::{Instant};
+use std::time::Instant;
 use winit::application::ApplicationHandler;
 use winit::event::{DeviceEvent, DeviceId, ElementState, MouseButton, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, EventLoop};

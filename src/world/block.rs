@@ -59,3 +59,6 @@ impl Blocks {
     }
 }
 
+pub fn is_solid(id: BlockId, blocks: &Blocks) -> bool {
+    blocks.get(id).solid && !blocks.get(id).transparent
+}
