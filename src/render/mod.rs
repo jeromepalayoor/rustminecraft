@@ -9,7 +9,7 @@ use std::{collections::HashMap, sync::Arc};
 use glam::{Vec3, Vec4};
 use winit::window::Window;
 use wgpu::{PresentMode, util::DeviceExt};
-use crate::{input::Input, player::{Player, check_collide}, render::{camera::{Camera, box_visible, frustum_planes, raycast}, gui::{GuiVertex, SCALE, iso_cube, px_to_uv, sprite, text}, textures::{Atlas, mipmaps}, vertex::Vertex}, world::{World, block::{self, Blocks}, chunk::{RENDER_DISTANCE, WIDTH}}};
+use crate::{input::Input, player::{Player, check_collide}, render::{camera::{Camera, box_visible, frustum_planes, raycast}, gui::{GuiVertex, SCALE, iso_cube, px_to_uv, sprite, text}, textures::{Atlas, mipmaps}, vertex::Vertex}, world::{World, block::{self, Blocks}, chunk::{Chunk, RENDER_DISTANCE, WIDTH}}};
 
 pub struct Renderer {
     surface: wgpu::Surface<'static>,
@@ -610,11 +610,9 @@ impl Renderer {
     }
 
     fn rebuild_chunk(&mut self, cx: i32, cz: i32, world: &World, blocks: &Blocks) {
-        let (Some(c), Some(px), Some(nx), Some(pz), Some(nz)) = (
-            world.get_chunk(cx, cz), world.get_chunk(cx + 1, cz), world.get_chunk(cx - 1, cz),
-            world.get_chunk(cx, cz + 1), world.get_chunk(cx, cz - 1)
-        ) else { return; };
-        let (vertices, indices, water_v, water_i) = mesher::build_mesh(c, px, nx, pz, nz, blocks);
+        let Some(n) = world.neighbourhood(cx, cz) else { return; };
+        let refs: [&Chunk; 9] = std::array::from_fn(|i| &**n[i]);
+        let (vertices, indices, water_v, water_i) = mesher::build_mesh(&refs, blocks);
         self.add_chunk(&vertices, &indices, cx, cz, &water_v, &water_i);
     }
         

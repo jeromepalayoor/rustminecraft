@@ -193,9 +193,9 @@ fn update_chunks(renderer: &mut Renderer, world: &mut World, loader: &mut ChunkL
     let ccx = (pos.x / WIDTH as f32).floor() as i32;
     let ccz = (pos.z / WIDTH as f32).floor() as i32;
     let mut missing: Vec<(i32, i32)> = Vec::new();
-    for cx in ccx-RENDER_DISTANCE-1..=ccx+RENDER_DISTANCE+1 {
-        for cz in ccz-RENDER_DISTANCE-1..=ccz+RENDER_DISTANCE+1 {
-            if ((ccz - cz) * (ccz - cz) + (ccx - cx) * (ccx - cx)) > (RENDER_DISTANCE + 1) * (RENDER_DISTANCE + 1) {
+    for cx in ccx-RENDER_DISTANCE-2..=ccx+RENDER_DISTANCE+2 {
+        for cz in ccz-RENDER_DISTANCE-2..=ccz+RENDER_DISTANCE+2 {
+            if ((ccz - cz) * (ccz - cz) + (ccx - cx) * (ccx - cx)) > (RENDER_DISTANCE + 2) * (RENDER_DISTANCE + 2) {
                 continue;
             }
             if world.get_chunk(cx, cz).is_none() {
@@ -231,14 +231,8 @@ fn update_chunks(renderer: &mut Renderer, world: &mut World, loader: &mut ChunkL
     missing.sort_by_key(|&(cx, cz)| (cx - ccx).pow(2) + (cz - ccz).pow(2));
     for (cx, cz) in missing {
         if mesh_loader.pending_count() >= 16 { break; }
-        if let (Some(c), Some(px), Some(nx), Some(pz), Some(nz)) = (
-            world.get_chunk(cx, cz), world.get_chunk(cx + 1, cz), world.get_chunk(cx - 1, cz),
-            world.get_chunk(cx, cz + 1), world.get_chunk(cx, cz - 1)) {
-            mesh_loader.request(MeshRequest {
-                cx, cz,
-                chunk: c.clone(), pos_x: px.clone(), neg_x: nx.clone(),
-                pos_z: pz.clone(), neg_z: nz.clone(),
-            });
+                if let Some(n) = world.neighbourhood(cx, cz) {
+            mesh_loader.request(MeshRequest { cx, cz, chunks: n.map(Arc::clone) });
         }
     }
 
@@ -260,7 +254,7 @@ fn update_chunks(renderer: &mut Renderer, world: &mut World, loader: &mut ChunkL
     let loaded = world.chunks.keys();
     let mut remove: Vec<(i32, i32)> = Vec::new();
     for (cx, cz) in loaded {
-        if ((cx - ccx).abs() > RENDER_DISTANCE + 2) || ((cz - ccz).abs() > RENDER_DISTANCE + 2) {
+        if ((cx - ccx).abs() > RENDER_DISTANCE + 3) || ((cz - ccz).abs() > RENDER_DISTANCE + 3) {
             remove.push((*cx, *cz));
         }
     }

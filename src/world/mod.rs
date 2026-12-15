@@ -29,6 +29,15 @@ impl World {
         self.chunks.get(&(cx, cz))
     }
 
+    pub fn neighbourhood(&self, cx: i32, cz: i32) -> Option<[&Arc<Chunk>; 9]> {
+        let g = |dx: i32, dz: i32| self.get_chunk(cx + dx, cz + dz);
+        Some([
+            g(-1, -1)?, g(0, -1)?, g(1, -1)?,
+            g(-1,  0)?, g(0,  0)?, g(1,  0)?,
+            g(-1,  1)?, g(0,  1)?, g(1,  1)?,
+        ])
+    }
+
     pub fn remove_chunk(&mut self, cx: i32, cz: i32) {
         self.chunks.remove(&(cx, cz));
     }

@@ -5,11 +5,7 @@ use crate::{world::block::Blocks, world::chunk::Chunk, render::mesher, render::v
 pub struct MeshRequest {
     pub cx: i32,
     pub cz: i32,
-    pub chunk: Arc<Chunk>,
-    pub pos_x: Arc<Chunk>,
-    pub neg_x: Arc<Chunk>,
-    pub pos_z: Arc<Chunk>,
-    pub neg_z: Arc<Chunk>
+    pub chunks: [Arc<Chunk>; 9],
 }
 
 pub struct MeshResult {
@@ -33,8 +29,8 @@ impl MeshLoader {
         let (result_tx, result_rx) = mpsc::channel::<MeshResult>();
         thread::spawn(move || {
             for r in request_rx {
-                let (vertices, indices, water_v, water_i) =
-                    mesher::build_mesh(&r.chunk, &r.pos_x, &r.neg_x, &r.pos_z, &r.neg_z, &blocks);
+                let refs: [&Chunk; 9] = std::array::from_fn(|i| &*r.chunks[i]);
+                let (vertices, indices, water_v, water_i) = mesher::build_mesh(&refs, &blocks);
                 let result = MeshResult { cx: r.cx, cz: r.cz, vertices, indices, water_v, water_i };
                 if result_tx.send(result).is_err() { break; }
             }

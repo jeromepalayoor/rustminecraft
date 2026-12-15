@@ -13,12 +13,13 @@ const UV_TOP: [[[f32; 2]; 4]; 4] = [
 ];
 const AO: [f32; 4] = [0.4, 0.5, 0.6, 1.0];
 
-pub fn build_mesh(chunk: &Chunk, pos_x: &Chunk, neg_x: &Chunk, pos_z: &Chunk, neg_z: &Chunk, blocks: &Blocks) -> (Vec<Vertex>, Vec<u32>, Vec<Vertex>, Vec<u32>) {
+pub fn build_mesh(n: &[&Chunk; 9], blocks: &Blocks) -> (Vec<Vertex>, Vec<u32>, Vec<Vertex>, Vec<u32>) {
+    let chunk = n[4];
     let mut vertices: Vec<Vertex> = Vec::new();
     let mut indices: Vec<u32> = Vec::new();
     let mut water_vertices: Vec<Vertex> = Vec::new();
     let mut water_indices: Vec<u32> = Vec::new();
-    let solid = |x: i32, y: i32, z: i32| is_solid(block_at(chunk, pos_x, neg_x, pos_z, neg_z, x, y, z), blocks);
+    let solid = |x: i32, y: i32, z: i32| is_solid(block_at(n, x, y, z), blocks);
     for x in 0..WIDTH {
         for z in 0..WIDTH {
             let xoff = chunk.cx * WIDTH as i32;
@@ -52,7 +53,7 @@ pub fn build_mesh(chunk: &Chunk, pos_x: &Chunk, neg_x: &Chunk, pos_z: &Chunk, ne
                         [fx + 1.0, fy, fz + 1.0]
                     ], UV_DEFAULT, info.bottom, ao, false);
                 }
-                if face_visible(id, if x == WIDTH - 1 {pos_x.get(0, ly, lz)} else {chunk.get(lx + 1, ly, lz)}, blocks) {
+                if face_visible(id, block_at(n, lx + 1, ly, lz), blocks) {
                     let ao = face_ao(&solid, [lx + 1, ly, lz], [0, 1, 0], [0, 0, 1]).map(|a| a * 0.6);
                     add_face(vs, is, [
                         [fx + 1.0, fy, fz],
@@ -61,7 +62,7 @@ pub fn build_mesh(chunk: &Chunk, pos_x: &Chunk, neg_x: &Chunk, pos_z: &Chunk, ne
                         [fx + 1.0, fy + 1.0, fz + 1.0]
                     ], UV_POS_X, info.side, ao, false);
                 }
-                if face_visible(id, if x == 0 {neg_x.get(WIDTH as i32 - 1, ly, lz)} else {chunk.get(lx - 1, ly, lz)}, blocks) {
+                if face_visible(id, block_at(n, lx - 1, ly, lz), blocks) {
                     let ao = face_ao(&solid, [lx - 1, ly, lz], [0, 1, 0], [0, 0, 1]).map(|a| a * 0.6);
                     add_face(vs, is, [
                         [fx, fy, fz],
@@ -70,7 +71,7 @@ pub fn build_mesh(chunk: &Chunk, pos_x: &Chunk, neg_x: &Chunk, pos_z: &Chunk, ne
                         [fx, fy + 1.0, fz + 1.0]
                     ], UV_NEG_X, info.side, ao, true);
                 }
-                if face_visible(id, if z == WIDTH - 1 {pos_z.get(lx, ly, 0)} else {chunk.get(lx, ly, lz + 1)}, blocks) {
+                if face_visible(id, block_at(n, lx, ly, lz + 1), blocks) {
                     let ao = face_ao(&solid, [lx, ly, lz + 1], [1, 0, 0], [0, 1, 0]).map(|a| a * 0.8);
                     add_face(vs, is, [
                         [fx, fy, fz + 1.0],
@@ -79,7 +80,7 @@ pub fn build_mesh(chunk: &Chunk, pos_x: &Chunk, neg_x: &Chunk, pos_z: &Chunk, ne
                         [fx + 1.0, fy + 1.0, fz + 1.0]
                     ], UV_POS_Z, info.side, ao, false);
                 }
-                if face_visible(id, if z == 0 {neg_z.get(lx, ly, WIDTH as i32 - 1)} else {chunk.get(lx, ly, lz - 1)}, blocks) {
+                if face_visible(id, block_at(n, lx, ly, lz - 1), blocks) {
                     let ao = face_ao(&solid, [lx, ly, lz - 1], [1, 0, 0], [0, 1, 0]).map(|a| a * 0.8);
                     add_face(vs, is, [
                         [fx, fy, fz],
@@ -117,21 +118,11 @@ fn face_visible(cur: BlockId, neighbour: BlockId, blocks: &Blocks) -> bool {
     neighbour != cur && blocks.get(neighbour).transparent
 }
 
-fn block_at(chunk: &Chunk, pos_x: &Chunk, neg_x: &Chunk, pos_z: &Chunk, neg_z: &Chunk, x: i32, y: i32, z: i32) -> BlockId {
-    if (x >= 0) && (x < WIDTH as i32) {
-        if (z >= 0) && (z < WIDTH as i32) {
-            return chunk.get(x, y, z)
-        } else if z == -1 {
-            return neg_z.get(x, y, WIDTH as i32 - 1)
-        } else {
-            return pos_z.get(x, y, 0)
-        }
-    }
-    if x == -1 {
-        return neg_x.get(WIDTH as i32 - 1, y, z)
-    } else {
-        pos_x.get(0, y, z)
-    }
+fn block_at(n: &[&Chunk; 9], x: i32, y: i32, z: i32) -> BlockId {
+    let w = WIDTH as i32;
+    let dx = x.div_euclid(w);
+    let dz = z.div_euclid(w);
+    n[((dz + 1) * 3 + (dx + 1)) as usize].get(x.rem_euclid(w), y, z.rem_euclid(w))
 }
 
 fn ao_level(side1: bool, side2: bool, corner: bool) -> usize {
