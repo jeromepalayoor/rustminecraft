@@ -79,7 +79,7 @@ impl Renderer {
             depth_stencil: Some(wgpu::DepthStencilState {
                 format: wgpu::TextureFormat::Depth32Float,
                 depth_write_enabled: Some(true),
-                depth_compare: Some(wgpu::CompareFunction::Less),
+                depth_compare: Some(wgpu::CompareFunction::Greater),
                 stencil: Default::default(),
                 bias: Default::default(),
             }),
@@ -109,7 +109,7 @@ impl Renderer {
             depth_stencil: Some(wgpu::DepthStencilState {
                 format: wgpu::TextureFormat::Depth32Float,
                 depth_write_enabled: Some(true),
-                depth_compare: Some(wgpu::CompareFunction::Less),
+                depth_compare: Some(wgpu::CompareFunction::Greater),
                 stencil: Default::default(),
                 bias: Default::default(),
             }),
@@ -139,7 +139,7 @@ impl Renderer {
             depth_stencil: Some(wgpu::DepthStencilState {
                 format: wgpu::TextureFormat::Depth32Float,
                 depth_write_enabled: Some(false),
-                depth_compare: Some(wgpu::CompareFunction::Less),
+                depth_compare: Some(wgpu::CompareFunction::Greater),
                 stencil: Default::default(),
                 bias: Default::default(),
             }),
@@ -524,6 +524,11 @@ impl Renderer {
         };
         let view = frame.texture.create_view(&wgpu::TextureViewDescriptor::default());
         let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        let clear = if self.underwater {
+            wgpu::Color { r: 0.1, g: 0.25, b: 0.6, a: 1.0 }
+        } else {
+            wgpu::Color { r: 0.2, g: 0.5, b: 0.9, a: 1.0 }
+        };
 
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -531,14 +536,14 @@ impl Renderer {
                 depth_slice: None,
                 resolve_target: None,
                 ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color { r: 0.2, g: 0.5, b: 0.9, a: 1.0 }),
+                    load: wgpu::LoadOp::Clear(clear),
                     store: wgpu::StoreOp::Store,
                 },
             })],
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                 view: &self.depth_view,
                 depth_ops: Some(wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(1.0),
+                    load: wgpu::LoadOp::Clear(0.0),
                     store: wgpu::StoreOp::Store,
                 }),
                 stencil_ops: None,
@@ -601,10 +606,12 @@ impl Renderer {
     }
 
     fn rebuild_chunk(&mut self, cx: i32, cz: i32, world: &World, blocks: &Blocks) {
-        if let Some(chunk) = world.get_chunk(cx, cz) {
-            let (vertices, indices, water_v, water_i) = mesher::build_mesh(&chunk, &world, &blocks);
-            self.add_chunk(&vertices, &indices, cx, cz, &water_v, &water_i);
-        }
+        let (Some(c), Some(px), Some(nx), Some(pz), Some(nz)) = (
+            world.get_chunk(cx, cz), world.get_chunk(cx + 1, cz), world.get_chunk(cx - 1, cz),
+            world.get_chunk(cx, cz + 1), world.get_chunk(cx, cz - 1)
+        ) else { return; };
+        let (vertices, indices, water_v, water_i) = mesher::build_mesh(c, px, nx, pz, nz, blocks);
+        self.add_chunk(&vertices, &indices, cx, cz, &water_v, &water_i);
     }
         
     fn rebuild_around(&mut self, x: i32, z: i32, world: &World, blocks: &Blocks) {

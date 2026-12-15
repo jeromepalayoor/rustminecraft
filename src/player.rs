@@ -6,7 +6,7 @@ const GRAVITY: f32 = 30.0;
 const FRICTION: f32 = 10.0;
 const WALK_SPEED: f32 = 5.0;
 const SPRINT_SPEED: f32 = 10.0;
-const FLY_SPEED: f32 = 50.0;
+const FLY_SPEED: f32 = 100.0;
 const JUMP_SPEED: f32 = 8.7;
 
 #[derive(Default)]

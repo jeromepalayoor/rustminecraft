@@ -38,7 +38,7 @@ struct Camera {
     let fog = clamp((in.depth - camera.fog.x) / (camera.fog.y - camera.fog.x), 0.0, 1.0);
     let fog_colour = mix(SKY, UNDERWATER, camera.fog.z);
     let texel = textureSample(atlas, atlas_sampler, in.uv);
-    return vec4(mix(in.colour * texel.rgb, fog_colour, fog), 0.7);
+    return vec4(mix(in.colour * texel.rgb, fog_colour, fog), mix(0.8, 1.0, fog));
 }
 
 @fragment fn fragment_line() -> @location(0) vec4<f32> {

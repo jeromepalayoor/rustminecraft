@@ -18,6 +18,7 @@ pub const RENDER_DISTANCE: i32 = 24;
 pub const SEED: u32 = 32735783;
 pub const SNOW_BAND: u32 = 10;
 
+#[derive(Clone)]
 pub struct Chunk {
     blocks: Vec<block::BlockId>,
     pub cx: i32,

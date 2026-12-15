@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use image::RgbaImage;
+use image::{Rgba, RgbaImage};
 
 pub struct Atlas {
     pub image: RgbaImage,
@@ -35,8 +35,28 @@ pub fn mipmaps(atlas: RgbaImage) -> Vec<RgbaImage> {
     let mut current = atlas;
     mm.push(current.clone());
     for _ in 0..4 {
-        current = image::imageops::resize(&current, current.width()/2, current.height()/2, image::imageops::FilterType::Triangle);
+        current = halve(&current);
         mm.push(current.clone());
     }
     mm
+}
+
+fn halve(img: &RgbaImage) -> RgbaImage {
+    let w = img.width();
+    let h = img.height();
+    let mut out = RgbaImage::new(w / 2, h / 2);
+    for x in 0..w / 2 {
+        for y in 0..h / 2 {
+            let p0 = img.get_pixel(x * 2, y * 2).0;
+            let p1 = img.get_pixel(x * 2 + 1, y * 2).0;
+            let p2 = img.get_pixel(x * 2, y * 2 + 1).0;
+            let p3 = img.get_pixel(x * 2 + 1, y * 2 + 1).0;
+            let r = ((p0[0] as u32 + p1[0] as u32 + p2[0] as u32 + p3[0] as u32) / 4) as u8;
+            let g = ((p0[1] as u32 + p1[1] as u32 + p2[1] as u32 + p3[1] as u32) / 4) as u8;
+            let b = ((p0[2] as u32 + p1[2] as u32 + p2[2] as u32 + p3[2] as u32) / 4) as u8;
+            let a = ((p0[3] as u32 + p1[3] as u32 + p2[3] as u32 + p3[3] as u32) / 4) as u8;
+            out.put_pixel(x, y, Rgba([r, g, b, a]));
+        }
+    }
+    out
 }

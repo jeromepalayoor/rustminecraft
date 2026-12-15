@@ -14,11 +14,12 @@ mod terrain;
 mod gui;
 mod tree;
 mod chunk_loader;
+mod mesh_loader;
 
 use renderer::Renderer;
 use winit::event::MouseScrollDelta::LineDelta;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::{Instant};
 use winit::application::ApplicationHandler;
 use winit::event::{DeviceEvent, DeviceId, ElementState, MouseButton, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, EventLoop};
@@ -28,6 +29,7 @@ use crate::block::Blocks;
 use crate::chunk::{WIDTH, RENDER_DISTANCE};
 use crate::chunk_loader::ChunkLoader;
 use crate::input::Input;
+use crate::mesh_loader::{MeshLoader, MeshRequest};
 use crate::player::Player;
 use crate::textures::Atlas;
 use crate::world::World;
@@ -43,6 +45,7 @@ struct App {
     blocks: Blocks,
     player: Player,
     loader: ChunkLoader,
+    mesh_loader: Option<MeshLoader>,
 }
 
 impl ApplicationHandler for App {
@@ -55,6 +58,7 @@ impl ApplicationHandler for App {
         let atlas = Atlas::load();
         let renderer = Renderer::new(window.clone(), &atlas);
         self.blocks = Blocks::new(&atlas);
+        self.mesh_loader = Some(MeshLoader::new(self.blocks.clone()));
         self.world = World::new();
         self.renderer = Some(renderer);
         window.request_redraw();
@@ -151,7 +155,9 @@ impl ApplicationHandler for App {
                     renderer.update_camera(&mut &self.input, dt, &mut self.player, &mut self.world, &self.blocks);
                     renderer.set_selected(&mut &self.input);
                     renderer.update_gui(&self.blocks);
-                    update_chunks(renderer, &mut self.world, &self.blocks, &mut self.loader);
+                    if let Some(ml) = self.mesh_loader.as_mut() {
+                        update_chunks(renderer, &mut self.world, &mut self.loader, ml)
+                    };
                     self.input.mouse_dx = 0.0;
                     self.input.mouse_dy = 0.0;
                     self.input.selected_slot = None;
@@ -204,7 +210,7 @@ fn main() {
     event_loop.run_app(&mut app).unwrap();
 }
 
-fn update_chunks(renderer: &mut Renderer, world: &mut World, blocks: &Blocks, loader: &mut ChunkLoader) {
+fn update_chunks(renderer: &mut Renderer, world: &mut World, loader: &mut ChunkLoader, mesh_loader: &mut MeshLoader) {
     let pos = renderer.camera_position();
     let ccx = (pos.x / WIDTH as f32).floor() as i32;
     let ccz = (pos.z / WIDTH as f32).floor() as i32;
@@ -233,7 +239,6 @@ fn update_chunks(renderer: &mut Renderer, world: &mut World, blocks: &Blocks, lo
     }
 
     let mut missing: Vec<(i32, i32)> = Vec::new();
-    let start = Instant::now();
     for cx in ccx-RENDER_DISTANCE..=ccx+RENDER_DISTANCE {
         for cz in ccz-RENDER_DISTANCE..=ccz+RENDER_DISTANCE {
             if ((ccz - cz) * (ccz - cz) + (ccx - cx) * (ccx - cx)) > RENDER_DISTANCE * RENDER_DISTANCE {
@@ -248,13 +253,25 @@ fn update_chunks(renderer: &mut Renderer, world: &mut World, blocks: &Blocks, lo
     }
     missing.sort_by_key(|&(cx, cz)| (cx - ccx).pow(2) + (cz - ccz).pow(2));
     for (cx, cz) in missing {
-        if let Some(chunk) = world.get_chunk(cx, cz) && neighbours_loaded(world, cx, cz) {
-            let (vertices, indices, water_v, water_i) =  mesher::build_mesh(&chunk, &world, &blocks);
-            renderer.add_chunk(&vertices, &indices, cx, cz, &water_v, &water_i);
+        if mesh_loader.pending_count() >= 16 { break; }
+        if let (Some(c), Some(px), Some(nx), Some(pz), Some(nz)) = (
+            world.get_chunk(cx, cz), world.get_chunk(cx + 1, cz), world.get_chunk(cx - 1, cz),
+            world.get_chunk(cx, cz + 1), world.get_chunk(cx, cz - 1)) {
+            mesh_loader.request(MeshRequest {
+                cx, cz,
+                chunk: c.clone(), pos_x: px.clone(), neg_x: nx.clone(),
+                pos_z: pz.clone(), neg_z: nz.clone(),
+            });
         }
-        if start.elapsed() > Duration::from_millis(5) {
-            break
+    }
+
+    let mut uploaded = 0;
+    while uploaded < 4 {
+        let Some(r) = mesh_loader.poll() else { break; };
+        if world.get_chunk(r.cx, r.cz).is_some() {
+            renderer.add_chunk(&r.vertices, &r.indices, r.cx, r.cz, &r.water_v, &r.water_i);
         }
+        uploaded += 1;
     }
     
     let loaded: Vec<(i32, i32)> = renderer.loaded_chunks();
@@ -273,9 +290,4 @@ fn update_chunks(renderer: &mut Renderer, world: &mut World, blocks: &Blocks, lo
     for (cx, cz) in remove {
         world.remove_chunk(cx, cz);
     }
-}
-
-fn neighbours_loaded(world: &World, cx: i32, cz: i32) -> bool {
-    world.get_chunk(cx - 1, cz).is_some() && world.get_chunk(cx + 1, cz).is_some() && 
-    world.get_chunk(cx, cz + 1).is_some() && world.get_chunk(cx, cz - 1).is_some()
 }

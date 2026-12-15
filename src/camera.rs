@@ -1,8 +1,7 @@
 use std::f32::consts::PI;
-use glam::camera::rh::{proj::directx::perspective, view::look_at_mat4};
+use glam::camera::rh::{proj::directx::perspective_infinite_reverse, view::look_at_mat4};
 use glam::{Mat4, Vec3, Vec4};
 use crate::block::Blocks;
-use crate::chunk::{RENDER_DISTANCE, WIDTH};
 use crate::input::Input;
 use crate::world::World;
 
@@ -25,8 +24,7 @@ impl Camera {
         let look = self.forward();
         let view = look_at_mat4(self.position, self.position + look, Vec3::Y);
         let fov_y = 110.0_f32.to_radians();
-        let far = RENDER_DISTANCE as f32 * WIDTH as f32 + 100.0;
-        let projection = perspective(fov_y, aspect, 0.05, far);
+        let projection = perspective_infinite_reverse(fov_y, aspect, 0.05);
         projection * view
     }
 

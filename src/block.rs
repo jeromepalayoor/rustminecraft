@@ -19,6 +19,7 @@ pub const BIRCH_LOG: BlockId = BlockId(11);
 pub const HOTBAR: [BlockId; 9] = [GRASS, DIRT, STONE, SAND, SNOW, OAK_LOG, LEAVES, CACTUS, ICE];
 
 #[allow(dead_code)]
+#[derive(Clone)]
 pub struct BlockInfo {
     pub name: &'static str,
     pub solid: bool,
@@ -29,7 +30,7 @@ pub struct BlockInfo {
     pub transparent: bool,
 }
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Blocks {
     infos: Vec<BlockInfo>,
 }

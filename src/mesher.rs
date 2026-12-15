@@ -1,4 +1,4 @@
-use crate::{block::{BlockId, BlockInfo, Blocks}, chunk::{Chunk, HEIGHT, WIDTH}, noise, vertex::Vertex, world::World};
+use crate::{block::{BlockId, BlockInfo, Blocks}, chunk::{Chunk, HEIGHT, WIDTH}, noise, vertex::Vertex};
 
 const UV_DEFAULT: [[f32; 2]; 4] = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]];
 const UV_POS_Z: [[f32; 2]; 4] = [[0.0, 1.0], [1.0, 1.0], [0.0, 0.0], [1.0, 0.0]];
@@ -12,7 +12,7 @@ const UV_TOP: [[[f32; 2]; 4]; 4] = [
     [[0.0, 1.0], [0.0, 0.0], [1.0, 1.0], [1.0, 0.0]], // 270°
 ];
 
-pub fn build_mesh(chunk: &Chunk, world: &World, blocks: &Blocks) -> (Vec<Vertex>, Vec<u32>, Vec<Vertex>, Vec<u32>) {
+pub fn build_mesh(chunk: &Chunk, pos_x: &Chunk, neg_x: &Chunk, pos_z: &Chunk, neg_z: &Chunk, blocks: &Blocks) -> (Vec<Vertex>, Vec<u32>, Vec<Vertex>, Vec<u32>) {
     let mut vertices: Vec<Vertex> = Vec::new();
     let mut indices: Vec<u32> = Vec::new();
     let mut water_vertices: Vec<Vertex> = Vec::new();
@@ -48,7 +48,7 @@ pub fn build_mesh(chunk: &Chunk, world: &World, blocks: &Blocks) -> (Vec<Vertex>
                         [fx + 1.0, fy, fz + 1.0]
                     ], UV_DEFAULT, info.bottom, 0.5, false);
                 }
-                if face_visible(id, if x == WIDTH - 1 {world.get_block(wx + 1, wy, wz)} else {chunk.get(lx + 1, ly, lz)}, blocks) {
+                if face_visible(id, if x == WIDTH - 1 {pos_x.get(0, ly, lz)} else {chunk.get(lx + 1, ly, lz)}, blocks) {
                     add_face(vs, is, [
                         [fx + 1.0, fy, fz],
                         [fx + 1.0, fy + 1.0, fz],
@@ -56,7 +56,7 @@ pub fn build_mesh(chunk: &Chunk, world: &World, blocks: &Blocks) -> (Vec<Vertex>
                         [fx + 1.0, fy + 1.0, fz + 1.0]
                     ], UV_POS_X, info.side, 0.6, false);
                 }
-                if face_visible(id, if x == 0 {world.get_block(wx - 1, wy, wz)} else {chunk.get(lx - 1, ly, lz)}, blocks)  {
+                if face_visible(id, if x == 0 {neg_x.get(WIDTH as i32 - 1, ly, lz)} else {chunk.get(lx - 1, ly, lz)}, blocks)  {
                     add_face(vs, is, [
                         [fx, fy, fz],
                         [fx, fy + 1.0, fz],
@@ -64,7 +64,7 @@ pub fn build_mesh(chunk: &Chunk, world: &World, blocks: &Blocks) -> (Vec<Vertex>
                         [fx, fy + 1.0, fz + 1.0]
                     ], UV_NEG_X, info.side, 0.6, true);
                 }
-                if face_visible(id, if z == WIDTH - 1 {world.get_block(wx, wy, wz + 1)} else {chunk.get(lx, ly, lz + 1)}, blocks)  {
+                if face_visible(id, if z == WIDTH - 1 {pos_z.get(lx, ly, 0)} else {chunk.get(lx, ly, lz + 1)}, blocks)  {
                     add_face(vs, is, [
                         [fx, fy, fz + 1.0],
                         [fx + 1.0, fy, fz + 1.0],
@@ -72,7 +72,7 @@ pub fn build_mesh(chunk: &Chunk, world: &World, blocks: &Blocks) -> (Vec<Vertex>
                         [fx + 1.0, fy + 1.0, fz + 1.0]
                     ], UV_POS_Z, info.side, 0.8, false);
                 }
-                if face_visible(id, if z == 0 {world.get_block(wx, wy, wz - 1)} else {chunk.get(lx, ly, lz - 1)}, blocks)  {
+                if face_visible(id, if z == 0 {neg_z.get(lx, ly, WIDTH as i32 - 1)} else {chunk.get(lx, ly, lz - 1)}, blocks)  {
                     add_face(vs, is, [
                         [fx, fy, fz],
                         [fx + 1.0, fy, fz],

@@ -1,23 +1,23 @@
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::Arc};
 
 use crate::{block::{self, BlockId}, chunk::{Chunk, HEIGHT, WIDTH}};
 
 #[derive(Default)]
 pub struct World {
-    pub chunks: HashMap<(i32, i32),Chunk>,
+    pub chunks: HashMap<(i32, i32), Arc<Chunk>>,
 }
 
 impl World {
     pub fn new() -> World {
-        let chunks: HashMap<(i32, i32), Chunk> = HashMap::new();
+        let chunks: HashMap<(i32, i32), Arc<Chunk>> = HashMap::new();
         Self {chunks}
     }
 
     pub fn add_chunk(&mut self, chunk: Chunk, cx: i32, cz: i32) {
-        self.chunks.insert((cx, cz), chunk);
+        self.chunks.insert((cx, cz), Arc::new(chunk));
     }
 
-    pub fn get_chunk(&self, cx: i32, cz: i32) -> Option<&Chunk>{
+    pub fn get_chunk(&self, cx: i32, cz: i32) -> Option<&Arc<Chunk>>{
         self.chunks.get(&(cx, cz))
     }
 
@@ -45,7 +45,7 @@ impl World {
             if wy < 0 || wy >= HEIGHT as i32 {
                 return;
             }
-            chunk.set(lx as usize, wy as usize, lz as usize, id);
+            Arc::make_mut(chunk).set(lx as usize, wy as usize, lz as usize, id);
         }
     }
 }
