@@ -2,8 +2,10 @@ use crate::world::biome::Biome;
 use crate::world::biome::biome_at;
 use crate::world::biome::surface_at;
 use crate::world::block;
+use crate::world::block::BlockId;
 use crate::world::noise;
 use crate::world::noise::hash;
+use crate::world::noise::noise3d;
 use crate::world::terrain::relief_at;
 use crate::world::terrain::smoothstep;
 use crate::world::tree::TREE_RADIUS;
@@ -75,13 +77,19 @@ impl Chunk {
                         } else {
                             info.filler
                         }
-                    } else {
+                    } else if y < 3 {
                         block::STONE
+                    } else {
+                        let cave = noise3d(wx as f32 * 0.08, y as f32 * 0.08, wz as f32 * 0.08, 253345u32.wrapping_mul(SEED));
+                        if cave > 0.1 {
+                            block::AIR
+                        } else {
+                            block::STONE
+                        }
                     };
                     chunk.set(x, y, z, id);
                 }
-                
-                
+
                 if surface == block::SAND && h > SEA_LEVEL && h < SEA_LEVEL + 20 && biomes[x][z] == Biome::Desert
                     && hash(wx, wz, 123000u32.wrapping_mul(SEED)) % 1000 <= 2 {
                         let i = hash(wx, wz, 123000u32.wrapping_mul(SEED)) % 3;
@@ -91,6 +99,8 @@ impl Chunk {
                     }
             }
         }
+
+        place_ores(&mut chunk, cx, cz);
 
         let x0 = cx * WIDTH as i32;
         let z0 = cz * WIDTH as i32;
@@ -104,6 +114,7 @@ impl Chunk {
                 }
             }
         }
+
         chunk
     }
 
@@ -149,4 +160,37 @@ pub fn height_at(wx: i32, wz: i32, relief: f32) -> usize {
     let mountain = 120.0 + 170.0 * s + 60.0 * ridge * ridge;
     let h: f32 = base + (mountain - base) * relief + crags * 35.0 * relief;
     h as usize
+}
+
+fn place_veins(chunk: &mut Chunk, cx: i32, cz: i32, seed: u32, count: u32, y_min: u32, y_max: u32, size: u32, ore: BlockId) {
+    for i in 0..count {
+        let s = seed.wrapping_add(i * 100);
+        let mut x = (hash(cx, cz, s) % 16) as i32;
+        let mut z = (hash(cx, cz, s.wrapping_add(1)) % 16) as i32;
+        let r1 = hash(cx, cz, s.wrapping_add(2)) % (y_max - y_min);
+        let r2 = hash(cx, cz, s.wrapping_add(3)) % (y_max - y_min);
+        let mut y = (y_min + (r1 + r2) / 2) as i32;
+
+        for step in 0..size {
+            if chunk.get(x, y, z) == block::STONE {
+                chunk.set(x as usize, y as usize, z as usize, ore);
+            }
+            match hash(x + y, z, s.wrapping_add(10 + step)) % 6 {
+                0 => x += 1,
+                1 => x -= 1,
+                2 => z += 1,
+                3 => z -= 1,
+                4 => y += 1,
+                _ => y -= 1,
+            }
+            if x < 0 || x >= WIDTH as i32 || z < 0 || z >= WIDTH as i32 || y < 1 || y >= HEIGHT as i32 {
+                break;
+            }
+        }
+    }
+}
+
+fn place_ores(chunk: &mut Chunk, cx: i32, cz: i32) {
+    place_veins(chunk, cx, cz, 416461u32.wrapping_mul(SEED), 20, 5, 120, 8, block::COAL);
+    place_veins(chunk, cx, cz, 486551u32.wrapping_mul(SEED), 10, 5, 60, 6, block::IRON);
 }

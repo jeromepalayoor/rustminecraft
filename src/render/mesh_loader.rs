@@ -1,4 +1,4 @@
-use std::{collections::HashSet, sync::{Arc, mpsc}, thread};
+use std::{collections::HashSet, sync::{Arc, Mutex, mpsc}, thread};
 
 use crate::{world::block::Blocks, world::chunk::Chunk, render::mesher, render::vertex::Vertex};
 
@@ -27,17 +27,29 @@ impl MeshLoader {
     pub fn new(blocks: Blocks) -> MeshLoader {
         let (request_tx, request_rx) = mpsc::channel::<MeshRequest>();
         let (result_tx, result_rx) = mpsc::channel::<MeshResult>();
-        thread::spawn(move || {
-            for r in request_rx {
+        let request_rx = Arc::new(Mutex::new(request_rx));
+
+        let workers = thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(2)
+            .saturating_sub(2)
+            .max(1);
+
+        for _ in 0..workers {
+            let rx = Arc::clone(&request_rx);
+            let tx = result_tx.clone();
+            let blocks = blocks.clone();
+            thread::spawn(move || loop {
+                let job = rx.lock().unwrap().recv();
+                let Ok(r) = job else { break };
                 let refs: [&Chunk; 9] = std::array::from_fn(|i| &*r.chunks[i]);
                 let (vertices, indices, water_v, water_i) = mesher::build_mesh(&refs, &blocks);
                 let result = MeshResult { cx: r.cx, cz: r.cz, vertices, indices, water_v, water_i };
-                if result_tx.send(result).is_err() { break; }
-            }
-        });
+                if tx.send(result).is_err() { break; }
+            });
+        }
 
         let pending = HashSet::new();
-
         MeshLoader { request_tx, result_rx, pending }
     }
 

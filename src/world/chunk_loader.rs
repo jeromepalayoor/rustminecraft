@@ -1,5 +1,5 @@
 use std::collections::HashSet;
-use std::sync::mpsc;
+use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 
 use crate::world::chunk::Chunk;
@@ -14,18 +14,27 @@ impl ChunkLoader {
     pub fn new() -> ChunkLoader {
         let (request_tx, request_rx) = mpsc::channel::<(i32, i32)>();
         let (result_tx, result_rx) = mpsc::channel::<Chunk>();
+        let request_rx = Arc::new(Mutex::new(request_rx));
 
-        thread::spawn(move || {
-            for (cx, cz) in request_rx {
-                let c: Chunk = Chunk::new(cx, cz);
-                if result_tx.send(c).is_err() {
+        let workers = thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(2)
+            .saturating_sub(2)
+            .max(1);
+
+        for _ in 0..workers {
+            let rx = Arc::clone(&request_rx);
+            let tx = result_tx.clone();
+            thread::spawn(move || loop {
+                let job = rx.lock().unwrap().recv();
+                let Ok((cx, cz)) = job else { break };
+                if tx.send(Chunk::new(cx, cz)).is_err() {
                     break;
                 }
-            }
-        });
+            });
+        }
 
         let pending = HashSet::new();
-
         ChunkLoader { request_tx, result_rx, pending }
     }
 

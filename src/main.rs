@@ -230,14 +230,14 @@ fn update_chunks(renderer: &mut Renderer, world: &mut World, loader: &mut ChunkL
     }
     missing.sort_by_key(|&(cx, cz)| (cx - ccx).pow(2) + (cz - ccz).pow(2));
     for (cx, cz) in missing {
-        if mesh_loader.pending_count() >= 16 { break; }
+        if mesh_loader.pending_count() >= 48 { break; }
                 if let Some(n) = world.neighbourhood(cx, cz) {
             mesh_loader.request(MeshRequest { cx, cz, chunks: n.map(Arc::clone) });
         }
     }
 
     let mut uploaded = 0;
-    while uploaded < 4 {
+    while uploaded < 12 {
         let Some(r) = mesh_loader.poll() else { break; };
         if world.get_chunk(r.cx, r.cz).is_some() {
             renderer.add_chunk(&r.vertices, &r.indices, r.cx, r.cz, &r.water_v, &r.water_i);

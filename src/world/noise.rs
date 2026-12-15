@@ -62,3 +62,37 @@ pub fn fbm(x: f32, z: f32, seed: u32, octaves: u32) -> f32 {
     }
     total / max
 }
+
+fn gradient3d(ix: i32, iy: i32, iz: i32, seed: u32) -> (f32, f32, f32) {
+    let h = hash(ix, iz, seed ^ (iy as u32).wrapping_mul(2654435761));
+    let to_unit = |bits: u32| (bits & 0x3FF) as f32 / 1023.0 * 2.0 - 1.0;
+    (to_unit(h), to_unit(h >> 10), to_unit(h >> 20))
+}
+
+pub fn noise3d(x: f32, y: f32, z: f32, seed: u32) -> f32 {
+    let x0 = x.floor() as i32;
+    let y0 = y.floor() as i32;
+    let z0 = z.floor() as i32;
+    let fx = x - x0 as f32;
+    let fy = y - y0 as f32;
+    let fz = z - z0 as f32;
+
+    let corner = |dx: i32, dy: i32, dz: i32| {
+        let (gx, gy, gz) = gradient3d(x0 + dx, y0 + dy, z0 + dz, seed);
+        gx * (fx - dx as f32) + gy * (fy - dy as f32) + gz * (fz - dz as f32)
+    };
+
+    let u = fade(fx);
+    let v = fade(fy);
+    let w = fade(fz);
+
+    let x00 = lerp(corner(0, 0, 0), corner(1, 0, 0), u);
+    let x10 = lerp(corner(0, 1, 0), corner(1, 1, 0), u);
+    let x01 = lerp(corner(0, 0, 1), corner(1, 0, 1), u);
+    let x11 = lerp(corner(0, 1, 1), corner(1, 1, 1), u);
+
+    let y0v = lerp(x00, x10, v);
+    let y1v = lerp(x01, x11, v);
+
+    lerp(y0v, y1v, w)
+}
