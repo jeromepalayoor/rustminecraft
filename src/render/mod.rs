@@ -634,6 +634,12 @@ impl Renderer {
         if lz == WIDTH as i32 - 1 {
             self.rebuild_chunk(cx, cz + 1, world, blocks);
         }
+        let w = WIDTH as i32;
+        let ex = if lx == 0 { -1 } else if lx == w - 1 { 1 } else { 0 };
+        let ez = if lz == 0 { -1 } else if lz == w - 1 { 1 } else { 0 };
+        if ex != 0 && ez != 0 {
+            self.rebuild_chunk(cx + ex, cz + ez, world, blocks);
+        }
     }
 }
 
