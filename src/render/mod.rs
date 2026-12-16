@@ -43,6 +43,7 @@ pub struct Renderer {
     water_pipeline: wgpu::RenderPipeline,
     water_bind_group: wgpu::BindGroup,
     underwater: bool,
+    underground: bool,
 }
 
 impl Renderer {
@@ -369,41 +370,37 @@ impl Renderer {
             cooldown: 0.0, gui_pipeline, gui_buffer, gui_vertex_count: 0,
             gui_bind_group, selected: 0, atlas_gui_bind_group, gui_part_count: 0, 
             hotbar_part_count: 0, font_gui_bind_group, frames: 0, fps_timer: 0.0,
-            fps: 0.0, frustum, water_pipeline, water_bind_group, underwater: false}
+            fps: 0.0, frustum, water_pipeline, water_bind_group, underwater: false, underground: false}
     }
 
-    pub fn add_chunk(&mut self, vertices: &[Vertex], indices: &[u32], cx: i32, cz: i32, water_v: &[Vertex], water_i: &[u32]) {
-        let index_buffer: wgpu::Buffer = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: None,
-            contents: bytemuck::cast_slice(indices),
-            usage: wgpu::BufferUsages::INDEX,
+    pub fn add_chunk(&mut self, m: &mesher::MeshData, cx: i32, cz: i32, edited: bool) {
+        let edited = edited || self.chunk_meshes.get(&(cx, cz)).is_some_and(|c| c.edited);
+        let vb = |data: &[Vertex]| self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: None, contents: bytemuck::cast_slice(data), usage: wgpu::BufferUsages::VERTEX,
         });
-        let vertex_buffer: wgpu::Buffer = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: None,
-            contents: bytemuck::cast_slice(vertices),
-            usage: wgpu::BufferUsages::VERTEX,
+        let ib = |data: &[u32]| self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: None, contents: bytemuck::cast_slice(data), usage: wgpu::BufferUsages::INDEX,
         });
-        let water_index_buffer: wgpu::Buffer = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: None,
-            contents: bytemuck::cast_slice(water_i),
-            usage: wgpu::BufferUsages::INDEX,
-        });
-        let water_vertex_buffer: wgpu::Buffer = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: None,
-            contents: bytemuck::cast_slice(water_v),
-            usage: wgpu::BufferUsages::VERTEX,
-        });
-        let index_count: u32 = indices.len() as u32;
-        let water_index_count: u32 = water_i.len() as u32;
         let mut min = Vec3::splat(f32::MAX);
         let mut max = Vec3::splat(f32::MIN);
-        for v in vertices.iter().chain(water_v) {
+        for v in m.vertices.iter().chain(&m.water_v).chain(&m.deep_v) {
             min = min.min(Vec3::from(v.position));
             max = max.max(Vec3::from(v.position));
         }
-        let chunk_mesh: ChunkMesh = ChunkMesh::new(vertex_buffer, index_buffer, index_count, min, max,
-            water_vertex_buffer, water_index_buffer, water_index_count);
-        self.chunk_meshes.insert((cx, cz),chunk_mesh);
+        let chunk_mesh = ChunkMesh {
+            vertex_buffer: vb(&m.vertices),
+            index_buffer: ib(&m.indices),
+            index_count: m.indices.len() as u32,
+            min, max,
+            water_vertex_buffer: vb(&m.water_v),
+            water_index_buffer: ib(&m.water_i),
+            water_index_count: m.water_i.len() as u32,
+            deep_vertex_buffer: vb(&m.deep_v),
+            deep_index_buffer: ib(&m.deep_i),
+            deep_index_count: m.deep_i.len() as u32,
+            edited: edited,
+        };
+        self.chunk_meshes.insert((cx, cz), chunk_mesh);
     }
 
     pub fn remove_chunk(&mut self, cx: i32, cz: i32) {
@@ -491,6 +488,12 @@ impl Renderer {
         let p = self.camera.position;
         self.underwater = world.get_block(p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32) == block::WATER;
 
+        let (bx, bz) = (p.x.floor() as i32, p.z.floor() as i32);
+        let w = WIDTH as i32;
+        self.underground = world
+            .get_chunk(bx.div_euclid(w), bz.div_euclid(w))
+            .is_some_and(|c| p.y < c.safe[bx.rem_euclid(w) as usize][bz.rem_euclid(w) as usize] as f32);
+
         self.frames += 1;
         self.fps_timer += dt;
         if self.fps_timer >= 0.5 {
@@ -564,6 +567,12 @@ impl Renderer {
             pass.set_index_buffer(chunk_mesh.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
             pass.set_vertex_buffer(0, chunk_mesh.vertex_buffer.slice(..));
             pass.draw_indexed(0..chunk_mesh.index_count, 0, 0..1);
+
+            if (self.underground || chunk_mesh.edited) && chunk_mesh.deep_index_count != 0 {
+                pass.set_index_buffer(chunk_mesh.deep_index_buffer.slice(..), wgpu::IndexFormat::Uint32);
+                pass.set_vertex_buffer(0, chunk_mesh.deep_vertex_buffer.slice(..));
+                pass.draw_indexed(0..chunk_mesh.deep_index_count, 0, 0..1);
+            }
         }
         pass.set_pipeline(&self.water_pipeline);
         pass.set_bind_group(0, &self.water_bind_group, &[]);
@@ -612,8 +621,8 @@ impl Renderer {
     fn rebuild_chunk(&mut self, cx: i32, cz: i32, world: &World, blocks: &Blocks) {
         let Some(n) = world.neighbourhood(cx, cz) else { return; };
         let refs: [&Chunk; 9] = std::array::from_fn(|i| &**n[i]);
-        let (vertices, indices, water_v, water_i) = mesher::build_mesh(&refs, blocks);
-        self.add_chunk(&vertices, &indices, cx, cz, &water_v, &water_i);
+        let m = mesher::build_mesh(&refs, blocks);
+        self.add_chunk(&m, cx, cz, true);
     }
         
     fn rebuild_around(&mut self, x: i32, z: i32, world: &World, blocks: &Blocks) {
@@ -652,12 +661,10 @@ pub struct ChunkMesh {
     pub water_vertex_buffer: wgpu::Buffer,
     pub water_index_buffer: wgpu::Buffer,
     pub water_index_count: u32,
-}
-
-impl ChunkMesh {
-    pub fn new (vertex_buffer: wgpu::Buffer, index_buffer: wgpu::Buffer, index_count: u32, min: Vec3, max: Vec3, water_vertex_buffer: wgpu::Buffer, water_index_buffer: wgpu::Buffer, water_index_count: u32) -> ChunkMesh {
-        Self {vertex_buffer, index_buffer, index_count, min, max, water_vertex_buffer, water_index_buffer, water_index_count }
-    }
+    pub deep_vertex_buffer: wgpu::Buffer,
+    pub deep_index_buffer: wgpu::Buffer,
+    pub deep_index_count: u32,
+    pub edited: bool,
 }
 
 fn create_depth_view(device: &wgpu::Device, width: u32, height: u32) -> wgpu::TextureView {

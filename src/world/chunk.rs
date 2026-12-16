@@ -16,7 +16,7 @@ pub const WIDTH: usize = 16;   // x and z
 pub const HEIGHT: usize = 384;  // y
 pub const SEA_LEVEL: usize = 60;
 pub const SNOW_LEVEL: usize = 230;
-pub const RENDER_DISTANCE: i32 = 24;
+pub const RENDER_DISTANCE: i32 = 16;
 pub const SEED: u32 = 32735783;
 pub const SNOW_BAND: u32 = 10;
 
@@ -25,12 +25,46 @@ pub struct Chunk {
     blocks: Vec<block::BlockId>,
     pub cx: i32,
     pub cz: i32,
+    pub safe: [[u16; WIDTH]; WIDTH],
 }
 
 impl Chunk {
     pub fn new(cx: i32, cz: i32) -> Self {
+        const R: usize = 6;
+        const N: usize = WIDTH + 2 * R;
+
+        let mut height_grid = [[0usize; N]; N];
+        let mut relief_grid = [[0f32; N]; N];
+        for gx in 0..N {
+            for gz in 0..N {
+                let wx = cx * WIDTH as i32 + gx as i32 - R as i32;
+                let wz = cz * WIDTH as i32 + gz as i32 - R as i32;
+                relief_grid[gx][gz] = relief_at(wx, wz);
+                height_grid[gx][gz] = height_at(wx, wz, relief_grid[gx][gz]);
+            }
+        }
+
+        let mut safe = [[0usize; WIDTH]; WIDTH];
+        for x in 0..WIDTH {
+            for z in 0..WIDTH {
+                let mut lowest = usize::MAX;
+                for dx in 0..=2 * R {
+                    for dz in 0..=2 * R {
+                        lowest = lowest.min(height_grid[x + dx][z + dz]);
+                    }
+                }
+                safe[x][z] = lowest;
+            }
+        }
+
         let blocks: Vec<block::BlockId> = vec![block::AIR; WIDTH * HEIGHT * WIDTH];
-        let mut chunk = Chunk { blocks, cx, cz };
+        let mut safe_small = [[0u16; WIDTH]; WIDTH];
+        for x in 0..WIDTH {
+            for z in 0..WIDTH {
+                safe_small[x][z] = safe[x][z] as u16;
+            }
+        }
+        let mut chunk = Chunk { blocks, cx, cz, safe: safe_small };
 
         let mut heights = [[0usize; WIDTH]; WIDTH];
         let mut biomes = [[Biome::Plains; WIDTH]; WIDTH];
@@ -40,8 +74,8 @@ impl Chunk {
             for z in 0..WIDTH {
                 let wx = cx * WIDTH as i32 + x as i32;
                 let wz = cz * WIDTH as i32 + z as i32;
-                reliefs[x][z] = relief_at(wx, wz);
-                heights[x][z] = height_at(wx, wz, reliefs[x][z]);
+                reliefs[x][z] = relief_grid[x + R][z + R];
+                heights[x][z] = height_grid[x + R][z + R];
                 biomes[x][z] = biome_at(wx, wz);
             }
         }
@@ -80,8 +114,7 @@ impl Chunk {
                     } else if y < 3 {
                         block::STONE
                     } else {
-                        let cave = noise3d(wx as f32 * 0.08, y as f32 * 0.08, wz as f32 * 0.08, 253345u32.wrapping_mul(SEED));
-                        if cave > 0.1 {
+                        if y + 3 < safe[x][z] && noise3d(wx as f32 * 0.08, y as f32 * 0.08, wz as f32 * 0.08, 253345u32.wrapping_mul(SEED)) > 0.1 {
                             block::AIR
                         } else {
                             block::STONE
@@ -191,6 +224,10 @@ fn place_veins(chunk: &mut Chunk, cx: i32, cz: i32, seed: u32, count: u32, y_min
 }
 
 fn place_ores(chunk: &mut Chunk, cx: i32, cz: i32) {
+    place_veins(chunk, cx, cz, 753725u32.wrapping_mul(SEED), 50, 5, HEIGHT as u32 - 10, 40, block::DIRT);
+    place_veins(chunk, cx, cz, 175753u32.wrapping_mul(SEED), 50, 5, HEIGHT as u32 - 10, 40, block::GRANITE);
+    place_veins(chunk, cx, cz, 178765u32.wrapping_mul(SEED), 50, 5, HEIGHT as u32 - 10, 40, block::DIORITE);
+    place_veins(chunk, cx, cz, 234567u32.wrapping_mul(SEED), 50, 5, HEIGHT as u32 - 10, 40, block::ANDESITE);
     place_veins(chunk, cx, cz, 416461u32.wrapping_mul(SEED), 20, 5, 120, 8, block::COAL);
     place_veins(chunk, cx, cz, 486551u32.wrapping_mul(SEED), 10, 5, 60, 6, block::IRON);
 }

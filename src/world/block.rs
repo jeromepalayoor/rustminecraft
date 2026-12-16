@@ -17,6 +17,9 @@ pub const ICE: BlockId = BlockId(10);
 pub const BIRCH_LOG: BlockId = BlockId(11);
 pub const COAL: BlockId = BlockId(12);
 pub const IRON: BlockId = BlockId(13);
+pub const GRANITE: BlockId = BlockId(14);
+pub const DIORITE: BlockId = BlockId(15);
+pub const ANDESITE: BlockId = BlockId(16);
 
 pub const HOTBAR: [BlockId; 9] = [GRASS, DIRT, STONE, SAND, SNOW, OAK_LOG, LEAVES, CACTUS, ICE];
 
@@ -55,6 +58,9 @@ impl Blocks {
         infos.push(BlockInfo { name: "birch_log", solid: true, collidable: true, top: tex("birch_log_top"), side: tex("birch_log"), bottom: tex("birch_log_top"), transparent: false });
         infos.push(BlockInfo { name: "coal", solid: true, collidable: true, top: tex("coal"), side: tex("coal"), bottom: tex("coal"), transparent: false });
         infos.push(BlockInfo { name: "iron", solid: true, collidable: true, top: tex("iron"), side: tex("iron"), bottom: tex("iron"), transparent: false });
+        infos.push(BlockInfo { name: "granite", solid: true, collidable: true, top: tex("granite"), side: tex("granite"), bottom: tex("granite"), transparent: false });
+        infos.push(BlockInfo { name: "diorite", solid: true, collidable: true, top: tex("diorite"), side: tex("diorite"), bottom: tex("diorite"), transparent: false });
+        infos.push(BlockInfo { name: "andesite", solid: true, collidable: true, top: tex("andesite"), side: tex("andesite"), bottom: tex("andesite"), transparent: false });
         Self { infos }
     }
 

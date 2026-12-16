@@ -236,13 +236,12 @@ fn update_chunks(renderer: &mut Renderer, world: &mut World, loader: &mut ChunkL
         }
     }
 
-    let mut uploaded = 0;
-    while uploaded < 12 {
+    let budget = Instant::now();
+    while budget.elapsed().as_micros() < 1500 {
         let Some(r) = mesh_loader.poll() else { break; };
         if world.get_chunk(r.cx, r.cz).is_some() {
-            renderer.add_chunk(&r.vertices, &r.indices, r.cx, r.cz, &r.water_v, &r.water_i);
+            renderer.add_chunk(&r.data, r.cx, r.cz, false);
         }
-        uploaded += 1;
     }
     
     let loaded: Vec<(i32, i32)> = renderer.loaded_chunks();

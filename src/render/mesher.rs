@@ -12,13 +12,21 @@ const UV_TOP: [[[f32; 2]; 4]; 4] = [
     [[0.0, 1.0], [0.0, 0.0], [1.0, 1.0], [1.0, 0.0]], // 270°
 ];
 const AO: [f32; 4] = [0.4, 0.5, 0.6, 1.0];
+const DEEP_MARGIN: i32 = 12;
 
-pub fn build_mesh(n: &[&Chunk; 9], blocks: &Blocks) -> (Vec<Vertex>, Vec<u32>, Vec<Vertex>, Vec<u32>) {
+#[derive(Default)]
+pub struct MeshData {
+    pub vertices: Vec<Vertex>,
+    pub indices: Vec<u32>,
+    pub water_v: Vec<Vertex>,
+    pub water_i: Vec<u32>,
+    pub deep_v: Vec<Vertex>,
+    pub deep_i: Vec<u32>,
+}
+
+pub fn build_mesh(n: &[&Chunk; 9], blocks: &Blocks) -> MeshData {
     let chunk = n[4];
-    let mut vertices: Vec<Vertex> = Vec::new();
-    let mut indices: Vec<u32> = Vec::new();
-    let mut water_vertices: Vec<Vertex> = Vec::new();
-    let mut water_indices: Vec<u32> = Vec::new();
+    let mut m = MeshData::default();
     let solid = |x: i32, y: i32, z: i32| is_solid(block_at(n, x, y, z), blocks);
     for x in 0..WIDTH {
         for z in 0..WIDTH {
@@ -33,7 +41,14 @@ pub fn build_mesh(n: &[&Chunk; 9], blocks: &Blocks) -> (Vec<Vertex>, Vec<u32>, V
                 if !info.solid {
                     continue;
                 }
-                let (vs, is) = if info.transparent { (&mut water_vertices, &mut water_indices) } else { (&mut vertices, &mut indices) };
+                let deep = ly < chunk.safe[x][z] as i32 - DEEP_MARGIN;
+                let (vs, is) = if info.transparent {
+                    (&mut m.water_v, &mut m.water_i)
+                } else if deep {
+                    (&mut m.deep_v, &mut m.deep_i)
+                } else {
+                    (&mut m.vertices, &mut m.indices)
+                };
                 if face_visible(id, chunk.get(lx, ly + 1, lz), blocks) {
                     let rot = (noise::hash(wx, wz, wy as u32) % 4) as usize;
                     let ao = face_ao(&solid, [lx, ly + 1, lz], [1, 0, 0], [0, 0, 1]);
@@ -92,7 +107,7 @@ pub fn build_mesh(n: &[&Chunk; 9], blocks: &Blocks) -> (Vec<Vertex>, Vec<u32>, V
             }
         }
     }
-    (vertices, indices, water_vertices, water_indices)
+    m
 }
 
 fn add_face(vertices: &mut Vec<Vertex>, indices: &mut Vec<u32>, corners: [[f32; 3]; 4], local: [[f32; 2]; 4], uv: [f32; 4], shade: [f32; 4], flip: bool) {

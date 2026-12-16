@@ -1,6 +1,6 @@
 use std::{collections::HashSet, sync::{Arc, Mutex, mpsc}, thread};
 
-use crate::{world::block::Blocks, world::chunk::Chunk, render::mesher, render::vertex::Vertex};
+use crate::{render::mesher::{self, MeshData}, world::{block::Blocks, chunk::Chunk}};
 
 pub struct MeshRequest {
     pub cx: i32,
@@ -11,10 +11,7 @@ pub struct MeshRequest {
 pub struct MeshResult {
     pub cx: i32,
     pub cz: i32,
-    pub vertices: Vec<Vertex>,
-    pub indices: Vec<u32>,
-    pub water_v: Vec<Vertex>,
-    pub water_i: Vec<u32>,
+    pub data: MeshData,
 }
 
 pub struct MeshLoader {
@@ -43,8 +40,8 @@ impl MeshLoader {
                 let job = rx.lock().unwrap().recv();
                 let Ok(r) = job else { break };
                 let refs: [&Chunk; 9] = std::array::from_fn(|i| &*r.chunks[i]);
-                let (vertices, indices, water_v, water_i) = mesher::build_mesh(&refs, &blocks);
-                let result = MeshResult { cx: r.cx, cz: r.cz, vertices, indices, water_v, water_i };
+                let data = mesher::build_mesh(&refs, &blocks);
+                let result = MeshResult { cx: r.cx, cz: r.cz, data };
                 if tx.send(result).is_err() { break; }
             });
         }
