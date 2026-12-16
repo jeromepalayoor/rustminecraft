@@ -240,7 +240,7 @@ fn update_chunks(renderer: &mut Renderer, world: &mut World, loader: &mut ChunkL
     while budget.elapsed().as_micros() < 1500 {
         let Some(r) = mesh_loader.poll() else { break; };
         if world.get_chunk(r.cx, r.cz).is_some() {
-            renderer.add_chunk(&r.data, r.cx, r.cz, false);
+            renderer.add_chunk(r.data, r.cx, r.cz);
         }
     }
     

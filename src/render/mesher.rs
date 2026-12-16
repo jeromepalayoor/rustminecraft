@@ -1,131 +1,120 @@
-use crate::{render::vertex::Vertex, world::{block::{BlockId, BlockInfo, Blocks, is_solid}, chunk::{Chunk, HEIGHT, WIDTH}, noise}};
+use crate::{
+    render::{culling::{self, SECTION, SECTIONS, SectionPockets}, vertex::Vertex},
+    world::{block::{BlockId, Blocks, is_solid}, chunk::{Chunk, WIDTH}, noise},
+};
 
-const UV_DEFAULT: [[f32; 2]; 4] = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]];
-const UV_POS_Z: [[f32; 2]; 4] = [[0.0, 1.0], [1.0, 1.0], [0.0, 0.0], [1.0, 0.0]];
-const UV_POS_X: [[f32; 2]; 4] = [[1.0, 1.0], [1.0, 0.0], [0.0, 1.0], [0.0, 0.0]];
-const UV_NEG_X: [[f32; 2]; 4] = [[0.0, 1.0], [0.0, 0.0], [1.0, 1.0], [1.0, 0.0]];
-const UV_NEG_Z: [[f32; 2]; 4] = [[1.0, 1.0], [0.0, 1.0], [1.0, 0.0], [0.0, 0.0]];
-const UV_TOP: [[[f32; 2]; 4]; 4] = [
-    [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]], // 0°
-    [[1.0, 0.0], [1.0, 1.0], [0.0, 0.0], [0.0, 1.0]], // 90°
-    [[1.0, 1.0], [0.0, 1.0], [1.0, 0.0], [0.0, 0.0]], // 180°
-    [[0.0, 1.0], [0.0, 0.0], [1.0, 1.0], [1.0, 0.0]], // 270°
+const UV_DEFAULT: [[u32; 2]; 4] = [[0, 0], [1, 0], [0, 1], [1, 1]];
+const UV_POS_Z: [[u32; 2]; 4] = [[0, 1], [1, 1], [0, 0], [1, 0]];
+const UV_POS_X: [[u32; 2]; 4] = [[1, 1], [1, 0], [0, 1], [0, 0]];
+const UV_NEG_X: [[u32; 2]; 4] = [[0, 1], [0, 0], [1, 1], [1, 0]];
+const UV_NEG_Z: [[u32; 2]; 4] = [[1, 1], [0, 1], [1, 0], [0, 0]];
+const UV_TOP: [[[u32; 2]; 4]; 4] = [
+    [[0, 0], [1, 0], [0, 1], [1, 1]], // 0°
+    [[1, 0], [1, 1], [0, 0], [0, 1]], // 90°
+    [[1, 1], [0, 1], [1, 0], [0, 0]], // 180°
+    [[0, 1], [0, 0], [1, 1], [1, 0]], // 270°
 ];
 const AO: [f32; 4] = [0.4, 0.5, 0.6, 1.0];
-const DEEP_MARGIN: i32 = 12;
 
-#[derive(Default)]
+const NEG_X: u32 = 0;
+const POS_X: u32 = 1;
+const NEG_Y: u32 = 2;
+const POS_Y: u32 = 3;
+const NEG_Z: u32 = 4;
+const POS_Z: u32 = 5;
+
 pub struct MeshData {
     pub vertices: Vec<Vertex>,
-    pub indices: Vec<u32>,
-    pub water_v: Vec<Vertex>,
-    pub water_i: Vec<u32>,
-    pub deep_v: Vec<Vertex>,
-    pub deep_i: Vec<u32>,
+    pub sections: [u32; SECTIONS + 1],
+    pub water: Vec<Vertex>,
+    pub pockets: [SectionPockets; SECTIONS],
+    pub top: usize,
 }
 
 pub fn build_mesh(n: &[&Chunk; 9], blocks: &Blocks) -> MeshData {
     let chunk = n[4];
-    let mut m = MeshData::default();
+    let mut m = MeshData {
+        vertices: Vec::new(),
+        sections: [0; SECTIONS + 1],
+        water: Vec::new(),
+        pockets: std::array::from_fn(|_| Vec::new()),
+        top: 0,
+    };
     let solid = |x: i32, y: i32, z: i32| is_solid(block_at(n, x, y, z), blocks);
-    for x in 0..WIDTH {
-        for z in 0..WIDTH {
-            let xoff = chunk.cx * WIDTH as i32;
-            let zoff = chunk.cz * WIDTH as i32;
-            for y in 0..HEIGHT {
-                let (fx, fy, fz) = ((x as i32 + xoff) as f32, y as f32, (z as i32 + zoff) as f32);
-                let (wx, wy, wz) = (x as i32 + xoff, y as i32, z as i32 + zoff);
-                let (lx, ly, lz) = (x as i32, y as i32, z as i32);
-                let id: BlockId = chunk.get(lx, ly, lz);
-                let info: &BlockInfo = blocks.get(id);
-                if !info.solid {
-                    continue;
-                }
-                let deep = !chunk.open[x][z] && ly < chunk.safe[x][z] as i32 - DEEP_MARGIN;
-                let (vs, is) = if info.transparent {
-                    (&mut m.water_v, &mut m.water_i)
-                } else if deep {
-                    (&mut m.deep_v, &mut m.deep_i)
-                } else {
-                    (&mut m.vertices, &mut m.indices)
-                };
-                if face_visible(id, chunk.get(lx, ly + 1, lz), blocks) {
-                    let rot = (noise::hash(wx, wz, wy as u32) % 4) as usize;
-                    let ao = face_ao(&solid, [lx, ly + 1, lz], [1, 0, 0], [0, 0, 1]);
-                    add_face(vs, is, [
-                        [fx, fy + 1.0, fz],
-                        [fx + 1.0, fy + 1.0, fz],
-                        [fx, fy + 1.0, fz + 1.0],
-                        [fx + 1.0, fy + 1.0, fz + 1.0]
-                    ], UV_TOP[rot], info.top, ao, true);
-                }
-                if face_visible(id, chunk.get(lx, ly - 1, lz), blocks) {
-                    let ao = face_ao(&solid, [lx, ly - 1, lz], [1, 0, 0], [0, 0, 1]).map(|a| a * 0.5);
-                    add_face(vs, is, [
-                        [fx, fy, fz],
-                        [fx + 1.0, fy, fz],
-                        [fx, fy, fz + 1.0],
-                        [fx + 1.0, fy, fz + 1.0]
-                    ], UV_DEFAULT, info.bottom, ao, false);
-                }
-                if face_visible(id, block_at(n, lx + 1, ly, lz), blocks) {
-                    let ao = face_ao(&solid, [lx + 1, ly, lz], [0, 1, 0], [0, 0, 1]).map(|a| a * 0.6);
-                    add_face(vs, is, [
-                        [fx + 1.0, fy, fz],
-                        [fx + 1.0, fy + 1.0, fz],
-                        [fx + 1.0, fy, fz + 1.0],
-                        [fx + 1.0, fy + 1.0, fz + 1.0]
-                    ], UV_POS_X, info.side, ao, false);
-                }
-                if face_visible(id, block_at(n, lx - 1, ly, lz), blocks) {
-                    let ao = face_ao(&solid, [lx - 1, ly, lz], [0, 1, 0], [0, 0, 1]).map(|a| a * 0.6);
-                    add_face(vs, is, [
-                        [fx, fy, fz],
-                        [fx, fy + 1.0, fz],
-                        [fx, fy, fz + 1.0],
-                        [fx, fy + 1.0, fz + 1.0]
-                    ], UV_NEG_X, info.side, ao, true);
-                }
-                if face_visible(id, block_at(n, lx, ly, lz + 1), blocks) {
-                    let ao = face_ao(&solid, [lx, ly, lz + 1], [1, 0, 0], [0, 1, 0]).map(|a| a * 0.8);
-                    add_face(vs, is, [
-                        [fx, fy, fz + 1.0],
-                        [fx + 1.0, fy, fz + 1.0],
-                        [fx, fy + 1.0, fz + 1.0],
-                        [fx + 1.0, fy + 1.0, fz + 1.0]
-                    ], UV_POS_Z, info.side, ao, false);
-                }
-                if face_visible(id, block_at(n, lx, ly, lz - 1), blocks) {
-                    let ao = face_ao(&solid, [lx, ly, lz - 1], [1, 0, 0], [0, 1, 0]).map(|a| a * 0.8);
-                    add_face(vs, is, [
-                        [fx, fy, fz],
-                        [fx + 1.0, fy, fz],
-                        [fx, fy + 1.0, fz],
-                        [fx + 1.0, fy + 1.0, fz]
-                    ], UV_NEG_Z, info.side, ao, true);
+    let xoff = chunk.cx * WIDTH as i32;
+    let zoff = chunk.cz * WIDTH as i32;
+    for s in 0..SECTIONS {
+        m.sections[s] = (m.vertices.len() / 4) as u32;
+        for y in s * SECTION..(s + 1) * SECTION {
+            for z in 0..WIDTH {
+                for x in 0..WIDTH {
+                    let (lx, ly, lz) = (x as i32, y as i32, z as i32);
+                    let id: BlockId = chunk.get(lx, ly, lz);
+                    let info = blocks.get(id);
+                    if !info.solid {
+                        continue;
+                    }
+                    m.top = s;
+                    let out = if info.transparent { &mut m.water } else { &mut m.vertices };
+                    let (x, y, z) = (x as u32, y as u32, z as u32);
+                    if face_visible(id, chunk.get(lx, ly + 1, lz), blocks) {
+                        let rot = (noise::hash(lx + xoff, lz + zoff, y) % 4) as usize;
+                        let ao = face_ao(&solid, [lx, ly + 1, lz], [1, 0, 0], [0, 0, 1]);
+                        add_face(out, [[x, y + 1, z], [x + 1, y + 1, z], [x, y + 1, z + 1], [x + 1, y + 1, z + 1]],
+                            UV_TOP[rot], tile(info.top), ao, POS_Y, true);
+                    }
+                    if face_visible(id, chunk.get(lx, ly - 1, lz), blocks) {
+                        let ao = face_ao(&solid, [lx, ly - 1, lz], [1, 0, 0], [0, 0, 1]);
+                        add_face(out, [[x, y, z], [x + 1, y, z], [x, y, z + 1], [x + 1, y, z + 1]],
+                            UV_DEFAULT, tile(info.bottom), ao, NEG_Y, false);
+                    }
+                    if face_visible(id, block_at(n, lx + 1, ly, lz), blocks) {
+                        let ao = face_ao(&solid, [lx + 1, ly, lz], [0, 1, 0], [0, 0, 1]);
+                        add_face(out, [[x + 1, y, z], [x + 1, y + 1, z], [x + 1, y, z + 1], [x + 1, y + 1, z + 1]],
+                            UV_POS_X, tile(info.side), ao, POS_X, false);
+                    }
+                    if face_visible(id, block_at(n, lx - 1, ly, lz), blocks) {
+                        let ao = face_ao(&solid, [lx - 1, ly, lz], [0, 1, 0], [0, 0, 1]);
+                        add_face(out, [[x, y, z], [x, y + 1, z], [x, y, z + 1], [x, y + 1, z + 1]],
+                            UV_NEG_X, tile(info.side), ao, NEG_X, true);
+                    }
+                    if face_visible(id, block_at(n, lx, ly, lz + 1), blocks) {
+                        let ao = face_ao(&solid, [lx, ly, lz + 1], [1, 0, 0], [0, 1, 0]);
+                        add_face(out, [[x, y, z + 1], [x + 1, y, z + 1], [x, y + 1, z + 1], [x + 1, y + 1, z + 1]],
+                            UV_POS_Z, tile(info.side), ao, POS_Z, false);
+                    }
+                    if face_visible(id, block_at(n, lx, ly, lz - 1), blocks) {
+                        let ao = face_ao(&solid, [lx, ly, lz - 1], [1, 0, 0], [0, 1, 0]);
+                        add_face(out, [[x, y, z], [x + 1, y, z], [x, y + 1, z], [x + 1, y + 1, z]],
+                            UV_NEG_Z, tile(info.side), ao, NEG_Z, true);
+                    }
                 }
             }
         }
+        m.pockets[s] = culling::section_pockets(chunk, s, blocks);
     }
+    m.sections[SECTIONS] = (m.vertices.len() / 4) as u32;
     m
 }
 
-fn add_face(vertices: &mut Vec<Vertex>, indices: &mut Vec<u32>, corners: [[f32; 3]; 4], local: [[f32; 2]; 4], uv: [f32; 4], shade: [f32; 4], flip: bool) {
-    let base = vertices.len() as u32;
-    for i in 0..4 {
-        let u = uv[0] + local[i][0] * (uv[2] - uv[0]);
-        let v = uv[1] + local[i][1] * (uv[3] - uv[1]);
-        vertices.push(Vertex { position: corners[i], colour: [shade[i]; 3], uv: [u, v] });
-    }
+fn tile(uv: [f32; 4]) -> u32 {
+    let tx = (uv[0] * 16.0).round() as u32;
+    let ty = (uv[1] * 16.0).round() as u32;
+    ty * 16 + tx
+}
+
+fn add_face(out: &mut Vec<Vertex>, corners: [[u32; 3]; 4], uv: [[u32; 2]; 4], tile: u32, ao: [usize; 4], face: u32, flip: bool) {
+    let shade = ao.map(|a| AO[a]);
     let diag_03 = shade[0] + shade[3] < shade[1] + shade[2];
-    let idx: [u32; 6] = match (flip, diag_03) {
-        (false, false) => [0, 1, 2, 2, 1, 3],
-        (true,  false) => [2, 1, 0, 3, 1, 2],
-        (false, true)  => [0, 1, 3, 0, 3, 2],
-        (true,  true)  => [3, 1, 0, 2, 3, 0],
+    let order: [usize; 4] = match (flip, diag_03) {
+        (false, false) => [0, 1, 2, 3],
+        (true, false) => [3, 1, 2, 0],
+        (false, true) => [2, 0, 3, 1],
+        (true, true) => [1, 0, 3, 2],
     };
-    for k in idx {
-        indices.push(base + k);
+    for i in order {
+        let [x, y, z] = corners[i];
+        out.push(Vertex::new(x, y, z, uv[i][0], uv[i][1], ao[i] as u32, face, tile));
     }
 }
 
@@ -147,9 +136,9 @@ fn ao_level(side1: bool, side2: bool, corner: bool) -> usize {
     3 - (side1 as usize + side2 as usize + corner as usize)
 }
 
-fn face_ao(solid: &impl Fn(i32, i32, i32) -> bool, p: [i32; 3], u: [i32; 3], v: [i32; 3]) -> [f32; 4] {
-    let mut ao = [0.0f32; 4];
-    for i in 0..4 {
+fn face_ao(solid: &impl Fn(i32, i32, i32) -> bool, p: [i32; 3], u: [i32; 3], v: [i32; 3]) -> [usize; 4] {
+    let mut ao = [0; 4];
+    for (i, a) in ao.iter_mut().enumerate() {
         let du = if i % 2 == 0 { -1 } else { 1 };
         let dv = if i < 2 { -1 } else { 1 };
         let s1 = solid(p[0] + du * u[0], p[1] + du * u[1], p[2] + du * u[2]);
@@ -159,7 +148,7 @@ fn face_ao(solid: &impl Fn(i32, i32, i32) -> bool, p: [i32; 3], u: [i32; 3], v: 
             p[1] + du * u[1] + dv * v[1],
             p[2] + du * u[2] + dv * v[2],
         );
-        ao[i] = AO[ao_level(s1, s2, c)];
+        *a = ao_level(s1, s2, c);
     }
     ao
 }

@@ -23,7 +23,7 @@ impl Biome {
     pub fn info(self) -> BiomeInfo {
         match self {
             Biome::Plains => BiomeInfo { surface: block::GRASS, filler: block::DIRT, tree_chance: 5,  trees: &[(TreeKind::Oak, 1)] },
-            Biome::Forest => BiomeInfo { surface: block::GRASS, filler: block::DIRT, tree_chance: 30, trees: &[(TreeKind::Oak, 1), (TreeKind::Birch, 1)] },
+            Biome::Forest => BiomeInfo { surface: block::GRASS, filler: block::DIRT, tree_chance: 30, trees: &[(TreeKind::Oak, 3), (TreeKind::Birch, 1), (TreeKind::BirchTall, 1)] },
             Biome::Jungle => BiomeInfo { surface: block::GRASS, filler: block::DIRT, tree_chance: 50, trees: &[(TreeKind::Oak, 1)] },
             Biome::Desert => BiomeInfo { surface: block::SAND,  filler: block::SAND, tree_chance: 0,  trees: &[] },
             Biome::Snowy  => BiomeInfo { surface: block::SNOW,  filler: block::SNOW, tree_chance: 0,  trees: &[] },

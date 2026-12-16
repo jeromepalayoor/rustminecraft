@@ -16,7 +16,7 @@ pub const WIDTH: usize = 16;   // x and z
 pub const HEIGHT: usize = 384;  // y
 pub const SEA_LEVEL: usize = 60;
 pub const SNOW_LEVEL: usize = 230;
-pub const RENDER_DISTANCE: i32 = 16;
+pub const RENDER_DISTANCE: i32 = 20;
 pub const SEED: u32 = 32735783;
 pub const SNOW_BAND: u32 = 10;
 
@@ -25,8 +25,6 @@ pub struct Chunk {
     blocks: Vec<block::BlockId>,
     pub cx: i32,
     pub cz: i32,
-    pub safe: [[u16; WIDTH]; WIDTH],
-    pub open: [[bool; WIDTH]; WIDTH],
 }
 
 impl Chunk {
@@ -59,13 +57,10 @@ impl Chunk {
         }
 
         let blocks: Vec<block::BlockId> = vec![block::AIR; WIDTH * HEIGHT * WIDTH];
-        let mut safe_small = [[0u16; WIDTH]; WIDTH];
-        for x in 0..WIDTH {
-            for z in 0..WIDTH {
-                safe_small[x][z] = safe[x][z] as u16;
-            }
-        }
-        let mut chunk = Chunk { blocks, cx, cz, safe: safe_small, open: [[false; WIDTH]; WIDTH] };
+        let mut chunk = Chunk { blocks, cx, cz };
+
+        let (x0, z0) = (cx * WIDTH as i32, cz * WIDTH as i32);
+        let caves = noise::ChunkNoise3d::new(x0, x0 + WIDTH as i32 - 1, HEIGHT as i32 - 1, z0, z0 + WIDTH as i32 - 1, 0.08, 253345u32.wrapping_mul(SEED));
 
         let mut heights = [[0usize; WIDTH]; WIDTH];
         let mut biomes = [[Biome::Plains; WIDTH]; WIDTH];
@@ -91,8 +86,7 @@ impl Chunk {
                 let surface = surface_at(wx, wz, h, relief, biomes[x][z]);
 
                 let entrance = h > SEA_LEVEL + 2 && in_entrance_zone(wx, wz);
-                chunk.open[x][z] = h > SEA_LEVEL + 2 && near_entrance_zone(wx, wz);
-                let carve = |y: usize| noise3d(wx as f32 * 0.08, y as f32 * 0.08, wz as f32 * 0.08, 253345u32.wrapping_mul(SEED)) > 0.1;
+                let carve = |y: usize| caves.get(wx, y as i32, wz) > 0.1;
 
                 for y in 0..HEIGHT {
                     let id = if entrance && y >= 3 && y <= h && carve(y) {
@@ -140,8 +134,6 @@ impl Chunk {
 
         place_ores(&mut chunk, cx, cz);
 
-        let x0 = cx * WIDTH as i32;
-        let z0 = cz * WIDTH as i32;
         let r = TREE_RADIUS as i32;
         for wx in x0 - r..x0 + WIDTH as i32 + r {
             for wz in z0 - r..z0 + WIDTH as i32 + r {
@@ -224,15 +216,16 @@ fn place_blobs(chunk: &mut Chunk, cx: i32, cz: i32, seed: u32, count: u32, y_min
                 for wx in (bx - r).max(x0)..=(bx + r).min(x0 + WIDTH as i32 - 1) {
                     for wz in (bz - r).max(z0)..=(bz + r).min(z0 + WIDTH as i32 - 1) {
                         for y in (by - ry).max(1)..=(by + ry).min(HEIGHT as i32 - 1) {
+                            let (lx, lz) = (wx - x0, wz - z0);
+                            if chunk.get(lx, y, lz) != block::STONE {
+                                continue;
+                            }
                             let dx = (wx - bx) as f32 / r as f32;
                             let dy = (y - by) as f32 / ry as f32;
                             let dz = (wz - bz) as f32 / r as f32;
                             let wobble = 1.0 + 0.35 * noise3d(wx as f32 * 0.25, y as f32 * 0.25, wz as f32 * 0.25, seed);
                             if dx * dx + dy * dy + dz * dz <= wobble * wobble {
-                                let (lx, lz) = (wx - x0, wz - z0);
-                                if chunk.get(lx, y, lz) == block::STONE {
-                                    chunk.set(lx as usize, y as usize, lz as usize, ore);
-                                }
+                                chunk.set(lx as usize, y as usize, lz as usize, ore);
                             }
                         }
                     }
@@ -253,8 +246,4 @@ fn place_ores(chunk: &mut Chunk, cx: i32, cz: i32) {
 
 fn in_entrance_zone(wx: i32, wz: i32) -> bool {
     noise::fbm(wx as f32 * 0.02, wz as f32 * 0.02, 991133u32.wrapping_mul(SEED), 2) > 0.2
-}
-
-fn near_entrance_zone(wx: i32, wz: i32) -> bool {
-    noise::fbm(wx as f32 * 0.02, wz as f32 * 0.02, 991133u32.wrapping_mul(SEED), 2) > 0.05
 }

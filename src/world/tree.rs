@@ -13,7 +13,8 @@ pub struct Tree {
 #[derive(Clone, Copy, PartialEq)]
 pub enum TreeKind {
     Oak,
-    Birch
+    Birch,
+    BirchTall,
 }
 
 pub fn tree_at(wx: i32, wz: i32) -> Option<Tree> {
@@ -53,7 +54,8 @@ pub fn tree_at(wx: i32, wz: i32) -> Option<Tree> {
 pub fn tree_blocks(tree: &Tree) -> Vec<(i32, i32, i32, block::BlockId)> {
     match tree.kind {
         TreeKind::Oak => {oak_tree(tree.wx, tree.wz)},
-        TreeKind::Birch => {birch_tree(tree.wx, tree.wz)}
+        TreeKind::Birch => {birch_tree(tree.wx, tree.wz)},
+        TreeKind::BirchTall => {birch_tall_tree(tree.wx, tree.wz)},
     }
 }
 
@@ -84,7 +86,32 @@ pub fn oak_tree(wx: i32, wz: i32) -> Vec<(i32, i32, i32, block::BlockId)> {
 
 pub fn birch_tree(wx: i32, wz: i32) -> Vec<(i32, i32, i32, block::BlockId)> {
     let mut tree_block: Vec<(i32, i32, i32, block::BlockId)> = Vec::new();
-    let h: i32 = 6 + (hash(wx, wz, 6156811u32.wrapping_mul(SEED)) % 4) as i32;
+    let h: i32 = 5 + (hash(wx, wz, 6156811u32.wrapping_mul(SEED)) % 4) as i32;
+    for tx in -2..=2 {
+        for tz in -2..=2 {
+            tree_block.push((tx, h-2, tz, block::LEAVES));
+            tree_block.push((tx, h-1, tz, block::LEAVES));
+        }
+    }
+    for tx in -1..=1 {
+        for tz in -1..=1 {
+            tree_block.push((tx, h, tz, block::LEAVES));
+        }
+    }
+    tree_block.push((-1, h+1, 0, block::LEAVES));
+    tree_block.push((1, h+1, 0, block::LEAVES));
+    tree_block.push((0, h+1, 1, block::LEAVES));
+    tree_block.push((0, h+1, -1, block::LEAVES));
+    tree_block.push((0, h+1, 0, block::LEAVES));
+    for ty in 1..h {
+        tree_block.push((0, ty, 0, block::BIRCH_LOG));
+    }
+    tree_block
+}
+
+pub fn birch_tall_tree(wx: i32, wz: i32) -> Vec<(i32, i32, i32, block::BlockId)> {
+    let mut tree_block: Vec<(i32, i32, i32, block::BlockId)> = Vec::new();
+    let h: i32 = 10 + (hash(wx, wz, 6156811u32.wrapping_mul(SEED)) % 4) as i32;
     for tx in -2..=2 {
         for tz in -2..=2 {
             tree_block.push((tx, h-2, tz, block::LEAVES));

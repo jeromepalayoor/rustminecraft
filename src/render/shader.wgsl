@@ -18,12 +18,29 @@ struct Camera {
 @group(0) @binding(1) var atlas: texture_2d<f32>;
 @group(0) @binding(2) var atlas_sampler: sampler;
 
-@vertex fn vertex (@location(0) position: vec3<f32>, @location(1) colour: vec3<f32>, @location(2) uv: vec2<f32>) -> VertexOutput {
+@vertex fn vertex (@location(0) data: vec2<u32>, @location(1) origin: vec2<i32>) -> VertexOutput {
+    var ao_shade = array<f32, 4>(0.4, 0.5, 0.6, 1.0);
+    var face_shade = array<f32, 6>(0.6, 0.6, 0.5, 1.0, 0.8, 0.8);
+    let a = data.x;
+    let local = vec3<f32>(f32(a & 31u), f32((a >> 10u) & 511u), f32((a >> 5u) & 31u));
+    let position = vec3<f32>(f32(origin.x), 0.0, f32(origin.y)) + local;
+    let corner = vec2<f32>(f32((a >> 19u) & 1u), f32((a >> 20u) & 1u));
+    let tile = data.y & 255u;
+
     var out: VertexOutput;
     out.position = camera.view_proj * vec4<f32>(position, 1.0);
     out.depth = distance(position, camera.position.xyz);
-    out.colour = colour;
-    out.uv = uv;
+    out.colour = vec3<f32>(ao_shade[(a >> 21u) & 3u] * face_shade[(a >> 23u) & 7u]);
+    out.uv = (vec2<f32>(f32(tile & 15u), f32(tile >> 4u)) + corner) / 16.0;
+    return out;
+}
+
+@vertex fn vertex_line (@location(0) position: vec3<f32>) -> VertexOutput {
+    var out: VertexOutput;
+    out.position = camera.view_proj * vec4<f32>(position, 1.0);
+    out.depth = distance(position, camera.position.xyz);
+    out.colour = vec3<f32>(0.0);
+    out.uv = vec2<f32>(0.0);
     return out;
 }
 

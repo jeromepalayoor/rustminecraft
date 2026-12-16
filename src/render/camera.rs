@@ -100,7 +100,7 @@ pub fn frustum_planes(m: Mat4) -> [Vec4; 6] {
     r3- r2]
 }
 
-pub fn box_visible(planes: &[Vec4; 6], min: Vec3, max: Vec3) -> bool {
+pub fn box_visible(planes: &[Vec4], min: Vec3, max: Vec3) -> bool {
     for p in planes {
         let x = if p.x >= 0.0 { max.x } else { min.x };
         let y = if p.y >= 0.0 { max.y } else { min.y };

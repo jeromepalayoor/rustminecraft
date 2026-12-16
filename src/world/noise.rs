@@ -96,3 +96,56 @@ pub fn noise3d(x: f32, y: f32, z: f32, seed: u32) -> f32 {
 
     lerp(y0v, y1v, w)
 }
+pub struct ChunkNoise3d {
+    freq: f32,
+    lo: (i32, i32, i32),
+    size: (usize, usize),
+    grads: Vec<(f32, f32, f32)>,
+}
+
+impl ChunkNoise3d {
+    pub fn new(x_min: i32, x_max: i32, y_max: i32, z_min: i32, z_max: i32, freq: f32, seed: u32) -> Self {
+        let lo = ((x_min as f32 * freq).floor() as i32, 0, (z_min as f32 * freq).floor() as i32);
+        let hi = ((x_max as f32 * freq).floor() as i32 + 1, (y_max as f32 * freq).floor() as i32 + 1, (z_max as f32 * freq).floor() as i32 + 1);
+        let size = ((hi.0 - lo.0 + 1) as usize, (hi.2 - lo.2 + 1) as usize);
+        let mut grads = Vec::with_capacity(size.0 * size.1 * (hi.1 + 1) as usize);
+        for iy in lo.1..=hi.1 {
+            for iz in lo.2..=hi.2 {
+                for ix in lo.0..=hi.0 {
+                    grads.push(gradient3d(ix, iy, iz, seed));
+                }
+            }
+        }
+        ChunkNoise3d { freq, lo, size, grads }
+    }
+
+    pub fn get(&self, wx: i32, y: i32, wz: i32) -> f32 {
+        let (x, y, z) = (wx as f32 * self.freq, y as f32 * self.freq, wz as f32 * self.freq);
+        let x0 = x.floor() as i32;
+        let y0 = y.floor() as i32;
+        let z0 = z.floor() as i32;
+        let fx = x - x0 as f32;
+        let fy = y - y0 as f32;
+        let fz = z - z0 as f32;
+
+        let corner = |dx: i32, dy: i32, dz: i32| {
+            let i = ((y0 + dy - self.lo.1) as usize * self.size.1 + (z0 + dz - self.lo.2) as usize) * self.size.0 + (x0 + dx - self.lo.0) as usize;
+            let (gx, gy, gz) = self.grads[i];
+            gx * (fx - dx as f32) + gy * (fy - dy as f32) + gz * (fz - dz as f32)
+        };
+
+        let u = fade(fx);
+        let v = fade(fy);
+        let w = fade(fz);
+
+        let x00 = lerp(corner(0, 0, 0), corner(1, 0, 0), u);
+        let x10 = lerp(corner(0, 1, 0), corner(1, 1, 0), u);
+        let x01 = lerp(corner(0, 0, 1), corner(1, 0, 1), u);
+        let x11 = lerp(corner(0, 1, 1), corner(1, 1, 1), u);
+
+        let y0v = lerp(x00, x10, v);
+        let y1v = lerp(x01, x11, v);
+
+        lerp(y0v, y1v, w)
+    }
+}

@@ -1,4 +1,5 @@
 pub mod camera;
+pub mod culling;
 pub mod gui;
 pub mod mesher;
 pub mod mesh_loader;
@@ -6,10 +7,10 @@ pub mod textures;
 pub mod vertex;
 
 use std::{collections::HashMap, sync::Arc};
-use glam::{Vec3, Vec4};
+use glam::{Mat4, Vec4};
 use winit::window::Window;
 use wgpu::{PresentMode, util::DeviceExt};
-use crate::{input::Input, player::{Player, check_collide}, render::{camera::{Camera, box_visible, frustum_planes, raycast}, gui::{GuiVertex, SCALE, iso_cube, px_to_uv, sprite, text}, textures::{Atlas, mipmaps}, vertex::Vertex}, world::{World, block::{self, Blocks}, chunk::{Chunk, RENDER_DISTANCE, WIDTH}}};
+use crate::{input::Input, player::{Player, check_collide}, render::{camera::{Camera, frustum_planes, raycast}, culling::{Culler, FaceMask, SECTIONS, SectionPockets}, gui::{GuiVertex, SCALE, iso_cube, px_to_uv, sprite, text}, textures::{Atlas, mipmaps}, vertex::{LineVertex, Vertex}}, world::{World, block::{self, Blocks}, chunk::{Chunk, RENDER_DISTANCE, WIDTH}}};
 
 pub struct Renderer {
     surface: wgpu::Surface<'static>,
@@ -43,7 +44,13 @@ pub struct Renderer {
     water_pipeline: wgpu::RenderPipeline,
     water_bind_group: wgpu::BindGroup,
     underwater: bool,
-    underground: bool,
+    quad_index_buffer: wgpu::Buffer,
+    quad_capacity: u32,
+    culler: Culler,
+    view_proj: Mat4,
+    start_pocket: [FaceMask; 6],
+    drawn_quads: u32,
+    drawn_sections: usize,
 }
 
 impl Renderer {
@@ -65,20 +72,32 @@ impl Renderer {
         surface.configure(&device, &config);
         let shader = device.create_shader_module(wgpu::include_wgsl!("shader.wgsl"));
         let gui_shader = device.create_shader_module(wgpu::include_wgsl!("gui.wgsl"));
-        let attributes = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x2];
+        let attributes = wgpu::vertex_attr_array![0 => Uint32x2];
         let vertex_layout = wgpu::VertexBufferLayout {
             array_stride: size_of::<Vertex>() as u64,
             step_mode: wgpu::VertexStepMode::Vertex,
             attributes: &attributes,
+        };
+        let origin_attributes = wgpu::vertex_attr_array![1 => Sint32x2];
+        let origin_layout = wgpu::VertexBufferLayout {
+            array_stride: size_of::<[i32; 2]>() as u64,
+            step_mode: wgpu::VertexStepMode::Instance,
+            attributes: &origin_attributes,
+        };
+        let line_attributes = wgpu::vertex_attr_array![0 => Float32x3];
+        let line_layout = wgpu::VertexBufferLayout {
+            array_stride: size_of::<LineVertex>() as u64,
+            step_mode: wgpu::VertexStepMode::Vertex,
+            attributes: &line_attributes,
         };
         let line_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: None,
             layout: None,
             vertex: wgpu::VertexState {
                 module: &shader,
-                entry_point: Some("vertex"),
+                entry_point: Some("vertex_line"),
                 compilation_options: Default::default(),
-                buffers: &[Some(vertex_layout.clone())],
+                buffers: &[Some(line_layout)],
             },
             primitive: wgpu::PrimitiveState {
                 topology: wgpu::PrimitiveTopology::LineList,
@@ -108,7 +127,7 @@ impl Renderer {
                 module: &shader,
                 entry_point: Some("vertex"),
                 compilation_options: Default::default(),
-                buffers: &[Some(vertex_layout.clone())],
+                buffers: &[Some(vertex_layout.clone()), Some(origin_layout.clone())],
             },
             primitive: wgpu::PrimitiveState {
                 cull_mode: Some(wgpu::Face::Back),
@@ -138,7 +157,7 @@ impl Renderer {
                 module: &shader,
                 entry_point: Some("vertex"),
                 compilation_options: Default::default(),
-                buffers: &[Some(vertex_layout.clone())],
+                buffers: &[Some(vertex_layout.clone()), Some(origin_layout.clone())],
             },
             primitive: wgpu::PrimitiveState {
                 cull_mode: None,
@@ -239,7 +258,7 @@ impl Renderer {
         });
         let line_buffer = device.create_buffer(&wgpu::BufferDescriptor {
             label: None,
-            size: (48 * size_of::<Vertex>()) as u64,
+            size: (48 * size_of::<LineVertex>()) as u64,
             usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -364,41 +383,40 @@ impl Renderer {
         });
         let depth_view: wgpu::TextureView = create_depth_view(&device, config.width, config.height);
         let frustum = [Vec4::ZERO; 6];
+        let quad_capacity = 1 << 16;
+        let quad_index_buffer = quad_indices(&device, quad_capacity);
+        let culler = Culler::new(RENDER_DISTANCE);
         Self { surface, device, queue, config, pipeline, camera_buffer, 
             camera_bind_group, depth_view, camera, chunk_meshes,
             target: None, line_pipeline, line_bind_group, line_buffer,
             cooldown: 0.0, gui_pipeline, gui_buffer, gui_vertex_count: 0,
             gui_bind_group, selected: 0, atlas_gui_bind_group, gui_part_count: 0, 
             hotbar_part_count: 0, font_gui_bind_group, frames: 0, fps_timer: 0.0,
-            fps: 0.0, frustum, water_pipeline, water_bind_group, underwater: false, underground: false}
+            fps: 0.0, frustum, water_pipeline, water_bind_group, underwater: false,
+            quad_index_buffer, quad_capacity, culler, view_proj: Mat4::IDENTITY, start_pocket: [[u64::MAX; 4]; 6],
+            drawn_quads: 0, drawn_sections: 0 }
     }
 
-    pub fn add_chunk(&mut self, m: &mesher::MeshData, cx: i32, cz: i32, edited: bool) {
-        let edited = edited || self.chunk_meshes.get(&(cx, cz)).is_some_and(|c| c.edited);
-        let vb = |data: &[Vertex]| self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: None, contents: bytemuck::cast_slice(data), usage: wgpu::BufferUsages::VERTEX,
-        });
-        let ib = |data: &[u32]| self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: None, contents: bytemuck::cast_slice(data), usage: wgpu::BufferUsages::INDEX,
-        });
-        let mut min = Vec3::splat(f32::MAX);
-        let mut max = Vec3::splat(f32::MIN);
-        for v in m.vertices.iter().chain(&m.water_v).chain(&m.deep_v) {
-            min = min.min(Vec3::from(v.position));
-            max = max.max(Vec3::from(v.position));
+    pub fn add_chunk(&mut self, m: mesher::MeshData, cx: i32, cz: i32) {
+        let quads = (m.vertices.len().max(m.water.len()) / 4) as u32;
+        if quads > self.quad_capacity {
+            self.quad_capacity = quads.next_power_of_two();
+            self.quad_index_buffer = quad_indices(&self.device, self.quad_capacity);
         }
+        let vb = |data: &[Vertex]| (!data.is_empty()).then(|| self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: None, contents: bytemuck::cast_slice(data), usage: wgpu::BufferUsages::VERTEX,
+        }));
+        let origin = [cx * WIDTH as i32, cz * WIDTH as i32];
         let chunk_mesh = ChunkMesh {
             vertex_buffer: vb(&m.vertices),
-            index_buffer: ib(&m.indices),
-            index_count: m.indices.len() as u32,
-            min, max,
-            water_vertex_buffer: vb(&m.water_v),
-            water_index_buffer: ib(&m.water_i),
-            water_index_count: m.water_i.len() as u32,
-            deep_vertex_buffer: vb(&m.deep_v),
-            deep_index_buffer: ib(&m.deep_i),
-            deep_index_count: m.deep_i.len() as u32,
-            edited,
+            sections: m.sections,
+            pockets: m.pockets,
+            top: m.top,
+            water_buffer: vb(&m.water),
+            water_quads: (m.water.len() / 4) as u32,
+            origin_buffer: self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: None, contents: bytemuck::cast_slice(&origin), usage: wgpu::BufferUsages::VERTEX,
+            }),
         };
         self.chunk_meshes.insert((cx, cz), chunk_mesh);
     }
@@ -448,6 +466,8 @@ impl Renderer {
         gui.extend(text(10.0, 50.0, &xyz, sw, sh, [1.0, 1.0, 1.0, 1.0], SCALE));
         let fps = format!("FPS: {:.0}", self.fps);
         gui.extend(text(10.0, 50.0 + SCALE * 20.0, &fps, sw, sh, [1.0, 1.0, 1.0, 1.0], SCALE));
+        let drawn = format!("Quads: {}k Sections: {}", self.drawn_quads / 1000, self.drawn_sections);
+        gui.extend(text(10.0, 50.0 + SCALE * 40.0, &drawn, sw, sh, [1.0, 1.0, 1.0, 1.0], SCALE));
         self.queue.write_buffer(&self.gui_buffer, 0, bytemuck::cast_slice(&gui));
         self.gui_vertex_count = gui.len() as u32;
     }
@@ -488,12 +508,6 @@ impl Renderer {
         let p = self.camera.position;
         self.underwater = world.get_block(p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32) == block::WATER;
 
-        let (bx, bz) = (p.x.floor() as i32, p.z.floor() as i32);
-        let w = WIDTH as i32;
-        self.underground = world
-            .get_chunk(bx.div_euclid(w), bz.div_euclid(w))
-            .is_some_and(|c| p.y < c.safe[bx.rem_euclid(w) as usize][bz.rem_euclid(w) as usize] as f32);
-
         self.frames += 1;
         self.fps_timer += dt;
         if self.fps_timer >= 0.5 {
@@ -510,7 +524,9 @@ impl Renderer {
         
         let uniform = camera_uniform(&self.camera, (self.config.width as f32) / (self.config.height as f32), self.underwater);
         self.queue.write_buffer(&self.camera_buffer, 0, bytemuck::cast_slice(&uniform));
-        self.frustum = frustum_planes(self.camera.matrix((self.config.width as f32) / (self.config.height as f32)));
+        self.view_proj = self.camera.matrix((self.config.width as f32) / (self.config.height as f32));
+        self.frustum = frustum_planes(self.view_proj);
+        self.start_pocket = culling::camera_pocket(world, blocks, self.camera.position);
     }
 
     pub fn resize(&mut self, width: u32, height: u32) {
@@ -537,6 +553,28 @@ impl Renderer {
             wgpu::Color { r: 0.2, g: 0.5, b: 0.9, a: 1.0 }
         };
 
+        let (ccx, ccz) = culling::camera_chunk(self.camera.position);
+        let r = self.culler.radius();
+        let w = self.culler.width();
+        let mut slots: Vec<Option<&ChunkMesh>> = vec![None; w * w];
+        for (&(cx, cz), mesh) in &self.chunk_meshes {
+            let (dx, dz) = (cx - ccx, cz - ccz);
+            if dx.abs() <= r && dz.abs() <= r {
+                slots[((dz + r) * w as i32 + dx + r) as usize] = Some(mesh);
+            }
+        }
+        let pockets: Vec<Option<(&[SectionPockets; SECTIONS], usize)>> = slots.iter().map(|m| m.map(|m| (&m.pockets, m.top))).collect();
+        self.culler.cull(self.camera.position, self.view_proj, &self.frustum, &self.start_pocket, &pockets);
+        let mut masks = vec![0u32; w * w];
+        let mut order: Vec<usize> = Vec::new();
+        for &s in &self.culler.visible {
+            let (sy, slot) = (s as usize / (w * w), s as usize % (w * w));
+            if masks[slot] == 0 {
+                order.push(slot);
+            }
+            masks[slot] |= 1 << sy;
+        }
+
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                 view: &view,
@@ -560,31 +598,40 @@ impl Renderer {
 
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, &self.camera_bind_group, &[]);
-        for chunk_mesh in self.chunk_meshes.values() {
-            if !box_visible(&self.frustum, chunk_mesh.min, chunk_mesh.max) {
-                continue;
-            }
-            pass.set_index_buffer(chunk_mesh.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
-            pass.set_vertex_buffer(0, chunk_mesh.vertex_buffer.slice(..));
-            pass.draw_indexed(0..chunk_mesh.index_count, 0, 0..1);
-
-            if (self.underground || chunk_mesh.edited) && chunk_mesh.deep_index_count != 0 {
-                pass.set_index_buffer(chunk_mesh.deep_index_buffer.slice(..), wgpu::IndexFormat::Uint32);
-                pass.set_vertex_buffer(0, chunk_mesh.deep_vertex_buffer.slice(..));
-                pass.draw_indexed(0..chunk_mesh.deep_index_count, 0, 0..1);
+        pass.set_index_buffer(self.quad_index_buffer.slice(..), wgpu::IndexFormat::Uint32);
+        self.drawn_quads = 0;
+        self.drawn_sections = self.culler.visible.len();
+        for &slot in &order {
+            let Some(mesh) = slots[slot] else { continue };
+            let Some(vb) = &mesh.vertex_buffer else { continue };
+            pass.set_vertex_buffer(0, vb.slice(..));
+            pass.set_vertex_buffer(1, mesh.origin_buffer.slice(..));
+            let mask = masks[slot] | mesh.empty_sections();
+            let mut s = 0;
+            while s < SECTIONS {
+                if mask & (1 << s) == 0 {
+                    s += 1;
+                    continue;
+                }
+                let first = s;
+                while s < SECTIONS && mask & (1 << s) != 0 {
+                    s += 1;
+                }
+                let (a, b) = (mesh.sections[first], mesh.sections[s]);
+                if b > a {
+                    pass.draw_indexed(a * 6..b * 6, 0, 0..1);
+                    self.drawn_quads += b - a;
+                }
             }
         }
         pass.set_pipeline(&self.water_pipeline);
         pass.set_bind_group(0, &self.water_bind_group, &[]);
-        for chunk_mesh in self.chunk_meshes.values() {
-            if !box_visible(&self.frustum, chunk_mesh.min, chunk_mesh.max) {
-                continue;
-            }
-            if chunk_mesh.water_index_count != 0 {
-                pass.set_index_buffer(chunk_mesh.water_index_buffer.slice(..), wgpu::IndexFormat::Uint32);
-                pass.set_vertex_buffer(0, chunk_mesh.water_vertex_buffer.slice(..));
-                pass.draw_indexed(0..chunk_mesh.water_index_count, 0, 0..1);
-            }
+        for &slot in order.iter().rev() {
+            let Some(mesh) = slots[slot] else { continue };
+            let Some(wb) = &mesh.water_buffer else { continue };
+            pass.set_vertex_buffer(0, wb.slice(..));
+            pass.set_vertex_buffer(1, mesh.origin_buffer.slice(..));
+            pass.draw_indexed(0..mesh.water_quads * 6, 0, 0..1);
         }
         if self.target.is_some() {
             pass.set_pipeline(&self.line_pipeline);
@@ -622,7 +669,7 @@ impl Renderer {
         let Some(n) = world.neighbourhood(cx, cz) else { return; };
         let refs: [&Chunk; 9] = std::array::from_fn(|i| &**n[i]);
         let m = mesher::build_mesh(&refs, blocks);
-        self.add_chunk(&m, cx, cz, true);
+        self.add_chunk(m, cx, cz);
     }
         
     fn rebuild_around(&mut self, x: i32, z: i32, world: &World, blocks: &Blocks) {
@@ -653,18 +700,36 @@ impl Renderer {
 }
 
 pub struct ChunkMesh {
-    pub vertex_buffer: wgpu::Buffer,
-    pub index_buffer: wgpu::Buffer,
-    pub index_count: u32,
-    pub min: Vec3,
-    pub max: Vec3,
-    pub water_vertex_buffer: wgpu::Buffer,
-    pub water_index_buffer: wgpu::Buffer,
-    pub water_index_count: u32,
-    pub deep_vertex_buffer: wgpu::Buffer,
-    pub deep_index_buffer: wgpu::Buffer,
-    pub deep_index_count: u32,
-    pub edited: bool,
+    pub vertex_buffer: Option<wgpu::Buffer>,
+    pub sections: [u32; SECTIONS + 1],
+    pub pockets: [SectionPockets; SECTIONS],
+    pub top: usize,
+    pub water_buffer: Option<wgpu::Buffer>,
+    pub water_quads: u32,
+    pub origin_buffer: wgpu::Buffer,
+}
+
+impl ChunkMesh {
+    fn empty_sections(&self) -> u32 {
+        let mut mask = 0;
+        for s in 0..SECTIONS {
+            if self.sections[s] == self.sections[s + 1] {
+                mask |= 1 << s;
+            }
+        }
+        mask
+    }
+}
+
+fn quad_indices(device: &wgpu::Device, quads: u32) -> wgpu::Buffer {
+    let mut indices: Vec<u32> = Vec::with_capacity(quads as usize * 6);
+    for q in 0..quads {
+        let b = q * 4;
+        indices.extend_from_slice(&[b, b + 1, b + 2, b + 2, b + 1, b + 3]);
+    }
+    device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        label: None, contents: bytemuck::cast_slice(&indices), usage: wgpu::BufferUsages::INDEX,
+    })
 }
 
 fn create_depth_view(device: &wgpu::Device, width: u32, height: u32) -> wgpu::TextureView {
@@ -707,7 +772,7 @@ const EDGES: [(usize, usize); 12] = [
     (0, 4), (1, 5), (2, 6), (3, 7),
 ];
 
-fn outline_vertices(block: (i32, i32, i32), eps: f32) -> Vec<Vertex> {
+fn outline_vertices(block: (i32, i32, i32), eps: f32) -> Vec<LineVertex> {
     let lo_x = block.0 as f32 - eps;
     let hi_x = block.0 as f32 + 1.0 + eps;
     let lo_y = block.1 as f32 - eps;
@@ -728,8 +793,8 @@ fn outline_vertices(block: (i32, i32, i32), eps: f32) -> Vec<Vertex> {
 
     let mut vertices = Vec::new();
     for (a, b) in EDGES {
-        vertices.push(Vertex { position: corners[a], colour: [0.0; 3], uv: [0.0; 2] });
-        vertices.push(Vertex { position: corners[b], colour: [0.0; 3], uv: [0.0; 2] });
+        vertices.push(LineVertex { position: corners[a] });
+        vertices.push(LineVertex { position: corners[b] });
     }
     vertices
 }
