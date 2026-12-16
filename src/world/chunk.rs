@@ -26,6 +26,7 @@ pub struct Chunk {
     pub cx: i32,
     pub cz: i32,
     pub safe: [[u16; WIDTH]; WIDTH],
+    pub open: [[bool; WIDTH]; WIDTH],
 }
 
 impl Chunk {
@@ -64,7 +65,7 @@ impl Chunk {
                 safe_small[x][z] = safe[x][z] as u16;
             }
         }
-        let mut chunk = Chunk { blocks, cx, cz, safe: safe_small };
+        let mut chunk = Chunk { blocks, cx, cz, safe: safe_small, open: [[false; WIDTH]; WIDTH] };
 
         let mut heights = [[0usize; WIDTH]; WIDTH];
         let mut biomes = [[Biome::Plains; WIDTH]; WIDTH];
@@ -89,8 +90,14 @@ impl Chunk {
                 let relief = reliefs[x][z];
                 let surface = surface_at(wx, wz, h, relief, biomes[x][z]);
 
+                let entrance = h > SEA_LEVEL + 2 && in_entrance_zone(wx, wz);
+                chunk.open[x][z] = h > SEA_LEVEL + 2 && near_entrance_zone(wx, wz);
+                let carve = |y: usize| noise3d(wx as f32 * 0.08, y as f32 * 0.08, wz as f32 * 0.08, 253345u32.wrapping_mul(SEED)) > 0.1;
+
                 for y in 0..HEIGHT {
-                    let id = if y > h {
+                    let id = if entrance && y >= 3 && y <= h && carve(y) {
+                        block::AIR
+                    } else if y > h {
                         if y <= SEA_LEVEL {
                             if biomes[x][z] == Biome::Snowy {
                                 block::ICE
@@ -113,12 +120,10 @@ impl Chunk {
                         }
                     } else if y < 3 {
                         block::STONE
+                    } else if y + 3 < safe[x][z] && carve(y) {
+                        block::AIR
                     } else {
-                        if y + 3 < safe[x][z] && noise3d(wx as f32 * 0.08, y as f32 * 0.08, wz as f32 * 0.08, 253345u32.wrapping_mul(SEED)) > 0.1 {
-                            block::AIR
-                        } else {
-                            block::STONE
-                        }
+                        block::STONE
                     };
                     chunk.set(x, y, z, id);
                 }
@@ -140,7 +145,7 @@ impl Chunk {
         let r = TREE_RADIUS as i32;
         for wx in x0 - r..x0 + WIDTH as i32 + r {
             for wz in z0 - r..z0 + WIDTH as i32 + r {
-                if let Some(tree) = tree_at(wx, wz) {
+                if let Some(tree) = tree_at(wx, wz) && !(tree.base as usize > SEA_LEVEL + 2 && in_entrance_zone(tree.wx, tree.wz)) {
                     for (dx, dy, dz, id) in tree_blocks(&tree) {
                         chunk.set_world(tree.wx + dx, tree.base as i32 + dy, tree.wz + dz, id, id == block::LEAVES)
                     }
@@ -195,39 +200,61 @@ pub fn height_at(wx: i32, wz: i32, relief: f32) -> usize {
     h as usize
 }
 
-fn place_veins(chunk: &mut Chunk, cx: i32, cz: i32, seed: u32, count: u32, y_min: u32, y_max: u32, size: u32, ore: BlockId) {
-    for i in 0..count {
-        let s = seed.wrapping_add(i * 100);
-        let mut x = (hash(cx, cz, s) % 16) as i32;
-        let mut z = (hash(cx, cz, s.wrapping_add(1)) % 16) as i32;
-        let r1 = hash(cx, cz, s.wrapping_add(2)) % (y_max - y_min);
-        let r2 = hash(cx, cz, s.wrapping_add(3)) % (y_max - y_min);
-        let mut y = (y_min + (r1 + r2) / 2) as i32;
+fn place_blobs(chunk: &mut Chunk, cx: i32, cz: i32, seed: u32, count: u32, y_min: u32, y_max: u32, r_min: u32, r_max: u32, relative: bool, ore: BlockId) {
+    let x0 = cx * WIDTH as i32;
+    let z0 = cz * WIDTH as i32;
+    for ncx in cx - 1..=cx + 1 {
+        for ncz in cz - 1..=cz + 1 {
+            for i in 0..count {
+                let s = seed.wrapping_add(i * 100);
+                let bx = ncx * WIDTH as i32 + (hash(ncx, ncz, s) % 16) as i32;
+                let bz = ncz * WIDTH as i32 + (hash(ncx, ncz, s.wrapping_add(1)) % 16) as i32;
+                let r = (r_min + hash(ncx, ncz, s.wrapping_add(4)) % (r_max - r_min + 1)) as i32;
+                let ry = (r as f32 * 0.7).ceil() as i32;
+                let r1 = hash(ncx, ncz, s.wrapping_add(2)) % (y_max - y_min);
+                let r2 = hash(ncx, ncz, s.wrapping_add(3)) % (y_max - y_min);
+                let by = if relative {
+                    let h = height_at(bx, bz, relief_at(bx, bz)) as i32;
+                    let span = (h - ry - 3).max(1) as u32;
+                    1 + (hash(ncx, ncz, s.wrapping_add(2)) % span) as i32
+                } else {
+                    (y_min + (r1 + r2) / 2) as i32
+                };
 
-        for step in 0..size {
-            if chunk.get(x, y, z) == block::STONE {
-                chunk.set(x as usize, y as usize, z as usize, ore);
-            }
-            match hash(x + y, z, s.wrapping_add(10 + step)) % 6 {
-                0 => x += 1,
-                1 => x -= 1,
-                2 => z += 1,
-                3 => z -= 1,
-                4 => y += 1,
-                _ => y -= 1,
-            }
-            if x < 0 || x >= WIDTH as i32 || z < 0 || z >= WIDTH as i32 || y < 1 || y >= HEIGHT as i32 {
-                break;
+                for wx in (bx - r).max(x0)..=(bx + r).min(x0 + WIDTH as i32 - 1) {
+                    for wz in (bz - r).max(z0)..=(bz + r).min(z0 + WIDTH as i32 - 1) {
+                        for y in (by - ry).max(1)..=(by + ry).min(HEIGHT as i32 - 1) {
+                            let dx = (wx - bx) as f32 / r as f32;
+                            let dy = (y - by) as f32 / ry as f32;
+                            let dz = (wz - bz) as f32 / r as f32;
+                            let wobble = 1.0 + 0.35 * noise3d(wx as f32 * 0.25, y as f32 * 0.25, wz as f32 * 0.25, seed);
+                            if dx * dx + dy * dy + dz * dz <= wobble * wobble {
+                                let (lx, lz) = (wx - x0, wz - z0);
+                                if chunk.get(lx, y, lz) == block::STONE {
+                                    chunk.set(lx as usize, y as usize, lz as usize, ore);
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
 }
 
 fn place_ores(chunk: &mut Chunk, cx: i32, cz: i32) {
-    place_veins(chunk, cx, cz, 753725u32.wrapping_mul(SEED), 50, 5, HEIGHT as u32 - 10, 40, block::DIRT);
-    place_veins(chunk, cx, cz, 175753u32.wrapping_mul(SEED), 50, 5, HEIGHT as u32 - 10, 40, block::GRANITE);
-    place_veins(chunk, cx, cz, 178765u32.wrapping_mul(SEED), 50, 5, HEIGHT as u32 - 10, 40, block::DIORITE);
-    place_veins(chunk, cx, cz, 234567u32.wrapping_mul(SEED), 50, 5, HEIGHT as u32 - 10, 40, block::ANDESITE);
-    place_veins(chunk, cx, cz, 416461u32.wrapping_mul(SEED), 20, 5, 120, 8, block::COAL);
-    place_veins(chunk, cx, cz, 486551u32.wrapping_mul(SEED), 10, 5, 60, 6, block::IRON);
+    place_blobs(chunk, cx, cz, 416461u32.wrapping_mul(SEED), 20, 5, 250, 1, 3, false, block::COAL);
+    place_blobs(chunk, cx, cz, 486551u32.wrapping_mul(SEED), 10, 5, 120, 1, 2, false, block::IRON);
+    place_blobs(chunk, cx, cz, 753725u32.wrapping_mul(SEED), 6, 0, 90, 3, 6, true, block::DIRT);
+    place_blobs(chunk, cx, cz, 175753u32.wrapping_mul(SEED), 4, 0, 90, 5, 9, true, block::GRANITE);
+    place_blobs(chunk, cx, cz, 178765u32.wrapping_mul(SEED), 4, 0, 90, 5, 9, true, block::DIORITE);
+    place_blobs(chunk, cx, cz, 234567u32.wrapping_mul(SEED), 4, 0, 90, 5, 9, true, block::ANDESITE);
+}
+
+fn in_entrance_zone(wx: i32, wz: i32) -> bool {
+    noise::fbm(wx as f32 * 0.02, wz as f32 * 0.02, 991133u32.wrapping_mul(SEED), 2) > 0.2
+}
+
+fn near_entrance_zone(wx: i32, wz: i32) -> bool {
+    noise::fbm(wx as f32 * 0.02, wz as f32 * 0.02, 991133u32.wrapping_mul(SEED), 2) > 0.05
 }

@@ -398,7 +398,7 @@ impl Renderer {
             deep_vertex_buffer: vb(&m.deep_v),
             deep_index_buffer: ib(&m.deep_i),
             deep_index_count: m.deep_i.len() as u32,
-            edited: edited,
+            edited,
         };
         self.chunk_meshes.insert((cx, cz), chunk_mesh);
     }

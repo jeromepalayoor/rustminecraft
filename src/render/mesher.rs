@@ -41,7 +41,7 @@ pub fn build_mesh(n: &[&Chunk; 9], blocks: &Blocks) -> MeshData {
                 if !info.solid {
                     continue;
                 }
-                let deep = ly < chunk.safe[x][z] as i32 - DEEP_MARGIN;
+                let deep = !chunk.open[x][z] && ly < chunk.safe[x][z] as i32 - DEEP_MARGIN;
                 let (vs, is) = if info.transparent {
                     (&mut m.water_v, &mut m.water_i)
                 } else if deep {
