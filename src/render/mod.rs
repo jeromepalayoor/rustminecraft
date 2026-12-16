@@ -51,6 +51,7 @@ pub struct Renderer {
     start_pocket: [FaceMask; 6],
     drawn_quads: u32,
     drawn_sections: usize,
+    pub remesh: Vec<(i32, i32)>,
 }
 
 impl Renderer {
@@ -394,7 +395,7 @@ impl Renderer {
             hotbar_part_count: 0, font_gui_bind_group, frames: 0, fps_timer: 0.0,
             fps: 0.0, frustum, water_pipeline, water_bind_group, underwater: false,
             quad_index_buffer, quad_capacity, culler, view_proj: Mat4::IDENTITY, start_pocket: [[u64::MAX; 4]; 6],
-            drawn_quads: 0, drawn_sections: 0 }
+            drawn_quads: 0, drawn_sections: 0, remesh: Vec::new() }
     }
 
     pub fn add_chunk(&mut self, m: mesher::MeshData, cx: i32, cz: i32) {
@@ -675,26 +676,13 @@ impl Renderer {
     fn rebuild_around(&mut self, x: i32, z: i32, world: &World, blocks: &Blocks) {
         let cx = x.div_euclid(WIDTH as i32);
         let cz = z.div_euclid(WIDTH as i32);
-        let lx = x.rem_euclid(WIDTH as i32);
-        let lz = z.rem_euclid(WIDTH as i32);
-        self.rebuild_chunk(cx, cz, world, blocks);
-        if lx == 0 {
-            self.rebuild_chunk(cx - 1, cz, world, blocks);
-        }
-        if lx == WIDTH as i32 - 1 {
-            self.rebuild_chunk(cx + 1, cz, world, blocks);
-        }
-        if lz == 0 {
-            self.rebuild_chunk(cx, cz - 1, world, blocks);
-        }
-        if lz == WIDTH as i32 - 1 {
-            self.rebuild_chunk(cx, cz + 1, world, blocks);
-        }
-        let w = WIDTH as i32;
-        let ex = if lx == 0 { -1 } else if lx == w - 1 { 1 } else { 0 };
-        let ez = if lz == 0 { -1 } else if lz == w - 1 { 1 } else { 0 };
-        if ex != 0 && ez != 0 {
-            self.rebuild_chunk(cx + ex, cz + ez, world, blocks);
+                self.rebuild_chunk(cx, cz, world, blocks);
+        for dz in -1..=1 {
+            for dx in -1..=1 {
+                if dx != 0 || dz != 0 {
+                    self.remesh.push((cx + dx, cz + dz));
+                }
+            }
         }
     }
 }

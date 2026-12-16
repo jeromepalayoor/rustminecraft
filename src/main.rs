@@ -136,6 +136,13 @@ impl ApplicationHandler for App {
                     };
                     self.last_frame = Some(now);
                     renderer.update_camera(&mut &self.input, dt, &mut self.player, &mut self.world, &self.blocks);
+                    if let Some(ml) = self.mesh_loader.as_mut() {
+                        for (cx, cz) in std::mem::take(&mut renderer.remesh) {
+                            if let Some(n) = self.world.neighbourhood(cx, cz) {
+                                ml.request(MeshRequest { cx, cz, chunks: n.map(Arc::clone) });
+                            }
+                        }
+                    }
                     renderer.set_selected(&mut &self.input);
                     renderer.update_gui(&self.blocks);
                     if let Some(ml) = self.mesh_loader.as_mut() {
