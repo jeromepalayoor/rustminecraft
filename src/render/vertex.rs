@@ -7,10 +7,10 @@ pub struct Vertex {
 
 impl Vertex {
     #[allow(clippy::too_many_arguments)]
-    pub fn new(x: u32, y: u32, z: u32, u: u32, v: u32, ao: u32, face: u32, tile: u32, light: u32) -> Vertex {
+    pub fn new(x: u32, y: u32, z: u32, u: u32, v: u32, ao: u32, face: u32, tile: u32, light: u32, block: u32) -> Vertex {
         Vertex {
             a: x | z << 5 | y << 10 | u << 19 | v << 20 | ao << 21 | face << 23 | light << 26,
-            b: tile,
+            b: tile | block << 8,
         }
     }
 }

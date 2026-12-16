@@ -70,25 +70,22 @@ pub fn build_mesh(n: &[&Chunk; 9], blocks: &Blocks) -> MeshData {
             }
         }
     }
-    while let Some((x, y, z)) = queue.pop_front() {
-        let level = light_at(&light, &sky, x, y, z);
-        if level <= 1 {
-            continue;
-        }
-        for (dx, dy, dz) in [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)] {
-            let (nx, ny, nz) = (x + dx, y + dy, z + dz);
-            if nx < -16 || nx > 31 || nz < -16 || nz > 31 || ny < 0 || ny >= HEIGHT as i32 {
-                continue;
-            }
-            if solid(nx, ny, nz) {
-                continue;
-            }
-            if light_at(&light, &sky, nx, ny, nz) < level - 1 {
-                light[idx(nx, ny, nz)] = level - 1;
-                queue.push_back((nx, ny, nz));
+    spread(&mut light, &mut queue, |l, x, y, z| light_at(l, &sky, x, y, z), &solid);
+    let mut queue: VecDeque<(i32, i32, i32)> = VecDeque::new();
+    let mut block_light = vec![0u8; 48 * 48 * HEIGHT];
+    for x in -16..=31 {
+        for z in -16..=31 {
+            for y in 0..HEIGHT as i32 {
+                let id = block_at(n, x, y, z);
+                let emit = blocks.get(id).emit;
+                if emit > 0 {
+                    block_light[idx(x, y, z)] = emit;
+                    queue.push_back((x, y, z));
+                }
             }
         }
     }
+    spread(&mut block_light, &mut queue, |l, x, y, z| l[idx(x, y, z)], &solid);
     let xoff = chunk.cx * WIDTH as i32;
     let zoff = chunk.cz * WIDTH as i32;
     for s in 0..SECTIONS {
@@ -109,32 +106,38 @@ pub fn build_mesh(n: &[&Chunk; 9], blocks: &Blocks) -> MeshData {
                         let rot = (noise::hash(lx + xoff, lz + zoff, y) % 4) as usize;
                         let ao = face_ao(&solid, [lx, ly + 1, lz], [1, 0, 0], [0, 0, 1]);
                         add_face(out, [[x, y + 1, z], [x + 1, y + 1, z], [x, y + 1, z + 1], [x + 1, y + 1, z + 1]],
-                            UV_TOP[rot], tile(info.top), ao, POS_Y, true, light_at(&light, &sky, lx, ly + 1, lz) as u32);
+                            UV_TOP[rot], tile(info.top), ao, POS_Y, true,
+                            light_at(&light, &sky, lx, ly + 1, lz) as u32, block_light_at(&block_light, lx, ly + 1, lz) as u32);
                     }
                     if face_visible(id, chunk.get(lx, ly - 1, lz), blocks) {
                         let ao = face_ao(&solid, [lx, ly - 1, lz], [1, 0, 0], [0, 0, 1]);
                         add_face(out, [[x, y, z], [x + 1, y, z], [x, y, z + 1], [x + 1, y, z + 1]],
-                            UV_DEFAULT, tile(info.bottom), ao, NEG_Y, false, light_at(&light, &sky, lx, ly - 1, lz) as u32);
+                            UV_DEFAULT, tile(info.bottom), ao, NEG_Y, false,
+                            light_at(&light, &sky, lx, ly - 1, lz) as u32, block_light_at(&block_light, lx, ly - 1, lz) as u32);
                     }
                     if face_visible(id, block_at(n, lx + 1, ly, lz), blocks) {
                         let ao = face_ao(&solid, [lx + 1, ly, lz], [0, 1, 0], [0, 0, 1]);
                         add_face(out, [[x + 1, y, z], [x + 1, y + 1, z], [x + 1, y, z + 1], [x + 1, y + 1, z + 1]],
-                            UV_POS_X, tile(info.side), ao, POS_X, false, light_at(&light, &sky, lx + 1, ly, lz) as u32);
+                            UV_POS_X, tile(info.side), ao, POS_X, false,
+                            light_at(&light, &sky, lx + 1, ly, lz) as u32, block_light_at(&block_light, lx + 1, ly, lz) as u32);
                     }
                     if face_visible(id, block_at(n, lx - 1, ly, lz), blocks) {
                         let ao = face_ao(&solid, [lx - 1, ly, lz], [0, 1, 0], [0, 0, 1]);
                         add_face(out, [[x, y, z], [x, y + 1, z], [x, y, z + 1], [x, y + 1, z + 1]],
-                            UV_NEG_X, tile(info.side), ao, NEG_X, true, light_at(&light, &sky, lx - 1, ly, lz) as u32);
+                            UV_NEG_X, tile(info.side), ao, NEG_X, true,
+                            light_at(&light, &sky, lx - 1, ly, lz) as u32, block_light_at(&block_light, lx - 1, ly, lz) as u32);
                     }
                     if face_visible(id, block_at(n, lx, ly, lz + 1), blocks) {
                         let ao = face_ao(&solid, [lx, ly, lz + 1], [1, 0, 0], [0, 1, 0]);
                         add_face(out, [[x, y, z + 1], [x + 1, y, z + 1], [x, y + 1, z + 1], [x + 1, y + 1, z + 1]],
-                            UV_POS_Z, tile(info.side), ao, POS_Z, false, light_at(&light, &sky, lx, ly, lz + 1) as u32);
+                            UV_POS_Z, tile(info.side), ao, POS_Z, false,
+                            light_at(&light, &sky, lx, ly, lz + 1) as u32, block_light_at(&block_light, lx, ly, lz + 1) as u32);
                     }
                     if face_visible(id, block_at(n, lx, ly, lz - 1), blocks) {
                         let ao = face_ao(&solid, [lx, ly, lz - 1], [1, 0, 0], [0, 1, 0]);
                         add_face(out, [[x, y, z], [x + 1, y, z], [x, y + 1, z], [x + 1, y + 1, z]],
-                            UV_NEG_Z, tile(info.side), ao, NEG_Z, true, light_at(&light, &sky, lx, ly, lz - 1) as u32);
+                            UV_NEG_Z, tile(info.side), ao, NEG_Z, true,
+                            light_at(&light, &sky, lx, ly, lz - 1) as u32, block_light_at(&block_light, lx, ly, lz - 1) as u32);
                     }
                 }
             }
@@ -151,7 +154,7 @@ fn tile(uv: [f32; 4]) -> u32 {
     ty * 16 + tx
 }
 
-fn add_face(out: &mut Vec<Vertex>, corners: [[u32; 3]; 4], uv: [[u32; 2]; 4], tile: u32, ao: [usize; 4], face: u32, flip: bool, light: u32) {
+fn add_face(out: &mut Vec<Vertex>, corners: [[u32; 3]; 4], uv: [[u32; 2]; 4], tile: u32, ao: [usize; 4], face: u32, flip: bool, light: u32, block: u32) {
     let shade = ao.map(|a| AO[a]);
     let diag_03 = shade[0] + shade[3] < shade[1] + shade[2];
     let order: [usize; 4] = match (flip, diag_03) {
@@ -162,7 +165,7 @@ fn add_face(out: &mut Vec<Vertex>, corners: [[u32; 3]; 4], uv: [[u32; 2]; 4], ti
     };
     for i in order {
         let [x, y, z] = corners[i];
-        out.push(Vertex::new(x, y, z, uv[i][0], uv[i][1], ao[i] as u32, face, tile, light));
+        out.push(Vertex::new(x, y, z, uv[i][0], uv[i][1], ao[i] as u32, face, tile, light, block));
     }
 }
 
@@ -213,5 +216,31 @@ fn light_at(light: &[u8], sky: &[[i32; 48]; 48], x: i32, y: i32, z: i32) -> u8 {
         15
     } else {
         light[idx(x, y, z)]
+    }
+}
+
+fn block_light_at(block_light: &[u8], x: i32, y: i32, z: i32) -> u8 {
+    if y < 0 || y >= HEIGHT as i32 { 0 } else { block_light[idx(x, y, z)] }
+}
+
+fn spread(light: &mut [u8], queue: &mut VecDeque<(i32, i32, i32)>, level_at: impl Fn(&[u8], i32, i32, i32) -> u8, solid: &impl Fn(i32, i32, i32) -> bool) {
+    while let Some((x, y, z)) = queue.pop_front() {
+        let level = level_at(light, x, y, z);
+        if level <= 1 {
+            continue;
+        }
+        for (dx, dy, dz) in [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)] {
+            let (nx, ny, nz) = (x + dx, y + dy, z + dz);
+            if nx < -16 || nx > 31 || nz < -16 || nz > 31 || ny < 0 || ny >= HEIGHT as i32 {
+                continue;
+            }
+            if solid(nx, ny, nz) {
+                continue;
+            }
+            if level_at(light, nx, ny, nz) < level - 1 {
+                light[idx(nx, ny, nz)] = level - 1;
+                queue.push_back((nx, ny, nz));
+            }
+        }
     }
 }

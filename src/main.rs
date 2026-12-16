@@ -67,7 +67,7 @@ impl ApplicationHandler for App {
                 if (event.physical_key == PhysicalKey::Code(KeyCode::KeyP)) && pressed && self.mouse_captured && !event.repeat{
                     self.player.is_flying = !self.player.is_flying;
                 }
-                if let PhysicalKey::Code(key) = event.physical_key {
+                if let PhysicalKey::Code(key) = event.physical_key && self.mouse_captured {
                     if pressed && !event.repeat {
                         let slot = match key {
                             KeyCode::Digit1 => Some(0),
@@ -118,7 +118,7 @@ impl ApplicationHandler for App {
                 }
             }
             WindowEvent::MouseWheel {delta, ..} => {
-                if let LineDelta(_, y) = delta {
+                if let LineDelta(_, y) = delta && self.mouse_captured {
                     self.input.scroll = y.floor() as i32;
                 }
             }
