@@ -25,12 +25,14 @@ struct Camera {
     let local = vec3<f32>(f32(a & 31u), f32((a >> 10u) & 511u), f32((a >> 5u) & 31u));
     let position = vec3<f32>(f32(origin.x), 0.0, f32(origin.y)) + local;
     let corner = vec2<f32>(f32((a >> 19u) & 1u), f32((a >> 20u) & 1u));
+    let l = f32((a >> 26u) & 15u) / 15.0;
+    let light = l / (4.0 - 3.0 * l);
     let tile = data.y & 255u;
 
     var out: VertexOutput;
     out.position = camera.view_proj * vec4<f32>(position, 1.0);
     out.depth = distance(position, camera.position.xyz);
-    out.colour = vec3<f32>(ao_shade[(a >> 21u) & 3u] * face_shade[(a >> 23u) & 7u]);
+    out.colour = vec3<f32>(ao_shade[(a >> 21u) & 3u] * face_shade[(a >> 23u) & 7u] * max(light, 0.1));
     out.uv = (vec2<f32>(f32(tile & 15u), f32(tile >> 4u)) + corner) / 16.0;
     return out;
 }
