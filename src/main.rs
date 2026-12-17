@@ -1,8 +1,9 @@
 mod input;
 mod world;
-mod player;
 mod render;
+mod entity;
 
+use glam::{Vec2, Vec3};
 use render::Renderer;
 use winit::event::MouseScrollDelta::LineDelta;
 use std::sync::Arc;
@@ -12,12 +13,12 @@ use winit::event::{DeviceEvent, DeviceId, ElementState, MouseButton, WindowEvent
 use winit::event_loop::{ActiveEventLoop, EventLoop};
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{Window, WindowId, CursorGrabMode};
+use crate::entity::{Entity, EntityKind};
 use crate::world::block::Blocks;
 use crate::world::chunk::{WIDTH, RENDER_DISTANCE};
 use crate::world::chunk_loader::ChunkLoader;
 use crate::input::Input;
 use crate::render::mesh_loader::{MeshLoader, MeshRequest};
-use crate::player::Player;
 use crate::render::textures::Atlas;
 use crate::world::World;
 
@@ -30,9 +31,10 @@ struct App {
     mouse_captured: bool,
     world: World,
     blocks: Blocks,
-    player: Player,
     loader: ChunkLoader,
     mesh_loader: Option<MeshLoader>,
+    entities: Vec<Entity>,
+    player: usize,
 }
 
 impl ApplicationHandler for App {
@@ -50,7 +52,13 @@ impl ApplicationHandler for App {
         self.renderer = Some(renderer);
         window.request_redraw();
         self.window = Some(window);
-        self.player = Player::new();
+        self.entities = Vec::new();
+        self.entities.push(Entity::new(
+            EntityKind::Player { is_flying: false },
+            Vec3 { x: 0.0, y: 140.0, z: 0.0},
+            Vec2 { x: 0.6, y: 1.8 }
+        ));
+        self.player = 0;
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
@@ -65,7 +73,10 @@ impl ApplicationHandler for App {
                         set_mouse_capture(window, false);
                     }
                 if (event.physical_key == PhysicalKey::Code(KeyCode::KeyP)) && pressed && self.mouse_captured && !event.repeat{
-                    self.player.is_flying = !self.player.is_flying;
+                    let player = &mut self.entities[self.player];
+                    if let EntityKind::Player { is_flying} = &mut player.kind {
+                        *is_flying = !*is_flying;
+                    }
                 }
                 if let PhysicalKey::Code(key) = event.physical_key && self.mouse_captured {
                     if pressed && !event.repeat {
@@ -135,7 +146,7 @@ impl ApplicationHandler for App {
                         None => 0.0,
                     };
                     self.last_frame = Some(now);
-                    renderer.update_camera(&mut &self.input, dt, &mut self.player, &mut self.world, &self.blocks);
+                    renderer.update_camera(&self.input, dt, &mut self.entities[self.player], &mut self.world, &self.blocks);
                     if let Some(ml) = self.mesh_loader.as_mut() {
                         for (cx, cz) in std::mem::take(&mut renderer.remesh) {
                             if let Some(n) = self.world.neighbourhood(cx, cz) {

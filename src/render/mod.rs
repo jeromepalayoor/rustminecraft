@@ -10,7 +10,7 @@ use std::{collections::HashMap, sync::Arc};
 use glam::{Mat4, Vec4};
 use winit::window::Window;
 use wgpu::{PresentMode, util::DeviceExt};
-use crate::{input::Input, player::{Player, check_collide}, render::{camera::{Camera, frustum_planes, raycast}, culling::{Culler, FaceMask, SECTIONS, SectionPockets}, gui::{GuiVertex, SCALE, iso_cube, px_to_uv, sprite, text}, textures::{Atlas, mipmaps}, vertex::{LineVertex, Vertex}}, world::{World, block::{self, Blocks}, chunk::{Chunk, RENDER_DISTANCE, WIDTH}, noise}};
+use crate::{entity::{Entity, physics, player}, input::Input, render::{camera::{Camera, frustum_planes, raycast}, culling::{Culler, FaceMask, SECTIONS, SectionPockets}, gui::{GuiVertex, SCALE, iso_cube, px_to_uv, sprite, text}, textures::{Atlas, mipmaps}, vertex::{LineVertex, Vertex}}, world::{World, block::{self, Blocks}, chunk::{Chunk, RENDER_DISTANCE, WIDTH}, noise}};
 
 const DAY_LENGTH: f32 = 60.0;
 const NIGHT: f32 = 0.1;
@@ -490,8 +490,9 @@ impl Renderer {
         }
     }
 
-    pub fn update_camera(&mut self, input: &mut &Input, dt: f32, player: &mut Player, world: &mut World, blocks: &Blocks) {
-        player.update(input, self.camera.yaw, dt, world, blocks);
+    pub fn update_camera(&mut self, input: &Input, dt: f32, player: &mut Entity, world: &mut World, blocks: &Blocks) {
+        player::update(player, input, self.camera.yaw, dt);
+        physics::move_and_collide(player, world, blocks, dt);
         self.camera.update(input, player.position);
         self.target = raycast(self.camera.position, self.camera.forward(), world, blocks);
         self.cooldown = (self.cooldown - dt).max(0.0);
@@ -520,7 +521,7 @@ impl Renderer {
                 let (x, y, z) = prev;
                 let old = world.get_block(x, y, z);
                 world.set_block(x, y, z, block::HOTBAR[self.selected]);
-                if !check_collide(player.position, world, blocks) {
+                if !physics::collides(player.position, world, blocks, player.size) {
                     self.rebuild_around(x, z, world, blocks);
                     self.cooldown = 0.25;
                 } else {

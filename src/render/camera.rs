@@ -28,7 +28,7 @@ impl Camera {
         projection * view
     }
 
-    pub fn update(&mut self,input: &mut &Input, position: Vec3) {
+    pub fn update(&mut self, input: &Input, position: Vec3) {
         self.yaw += input.mouse_dx * SENSITIVITY;
         self.pitch = (self.pitch - input.mouse_dy * SENSITIVITY).clamp(-1.5, 1.5);
         self.position = position + Vec3::Y * EYE_HEIGHT;
