@@ -6,12 +6,14 @@ struct VertexOutput {
     @location(0) colour: vec3<f32>,
     @location(1) depth: f32,
     @location(2) uv: vec2<f32>,
+    @location(3) inside: vec3<f32>,
 }
 
 struct Camera {
     view_proj: mat4x4<f32>,
     position: vec4<f32>,
     fog: vec4<f32>,
+    flash: array<vec4<f32>, 16>,
 }
 
 @group(0) @binding(0) var<uniform> camera: Camera;
@@ -32,12 +34,17 @@ struct Camera {
     let lit = max(vec3<f32>(sky_b), block_b * vec3<f32>(1.0, 0.82, 0.6));
     let shade = ao_shade[(a >> 21u) & 3u] * face_shade[(a >> 23u) & 7u];
     let tile = data.y & 255u;
-
+    var normals = array<vec3<f32>, 6>(
+        vec3(-1.0, 0.0, 0.0), vec3(1.0, 0.0, 0.0),
+        vec3(0.0, -1.0, 0.0), vec3(0.0, 1.0, 0.0),
+        vec3(0.0, 0.0, -1.0), vec3(0.0, 0.0, 1.0),
+    );
     var out: VertexOutput;
     out.position = camera.view_proj * vec4<f32>(position, 1.0);
     out.depth = distance(position, camera.position.xyz);
     out.colour = shade * max(lit, vec3<f32>(0.05));
     out.uv = (vec2<f32>(f32(tile & 15u), f32(tile >> 4u)) + corner) / 16.0;
+    out.inside = position - normals[(a >> 23u) & 7u] * 0.5;
     return out;
 }
 
@@ -47,6 +54,7 @@ struct Camera {
     out.depth = distance(position, camera.position.xyz);
     out.colour = vec3<f32>(0.0);
     out.uv = vec2<f32>(0.0);
+    out.inside = vec3<f32>(0.0);
     return out;
 }
 
@@ -54,7 +62,8 @@ struct Camera {
     let fog = clamp((in.depth - camera.fog.x) / (camera.fog.y - camera.fog.x), 0.0, 1.0);
     let fog_colour = mix(SKY, UNDERWATER, camera.fog.z);
     let texel = textureSample(atlas, atlas_sampler, in.uv);
-    return vec4<f32>(mix(in.colour * texel.rgb, fog_colour, fog), 1.0);
+    let base = mix(in.colour * texel.rgb, vec3<f32>(1.0), flash(in.inside));
+    return vec4<f32>(mix(base, fog_colour, fog), 1.0);
 }
 
 @fragment fn fragment_water (in: VertexOutput) -> @location(0) vec4<f32> {
@@ -66,4 +75,15 @@ struct Camera {
 
 @fragment fn fragment_line() -> @location(0) vec4<f32> {
     return vec4<f32>(0.0, 0.0, 0.0, 1.0);
+}
+
+fn flash(p: vec3<f32>) -> f32 {
+    let b = floor(p);
+    let n = u32(camera.fog.w);
+    for (var i = 0u; i < n; i++) {
+        if all(camera.flash[i].xyz == b) {
+            return 0.6;
+        }
+    }
+    return 0.0;
 }

@@ -10,7 +10,7 @@ use std::{collections::HashMap, sync::Arc};
 use glam::{Mat4, Vec4};
 use winit::window::Window;
 use wgpu::{PresentMode, util::DeviceExt};
-use crate::{input::Input, player::{Player, check_collide}, render::{camera::{Camera, frustum_planes, raycast}, culling::{Culler, FaceMask, SECTIONS, SectionPockets}, gui::{GuiVertex, SCALE, iso_cube, px_to_uv, sprite, text}, textures::{Atlas, mipmaps}, vertex::{LineVertex, Vertex}}, world::{World, block::{self, Blocks}, chunk::{Chunk, RENDER_DISTANCE, WIDTH}}};
+use crate::{input::Input, player::{Player, check_collide}, render::{camera::{Camera, frustum_planes, raycast}, culling::{Culler, FaceMask, SECTIONS, SectionPockets}, gui::{GuiVertex, SCALE, iso_cube, px_to_uv, sprite, text}, textures::{Atlas, mipmaps}, vertex::{LineVertex, Vertex}}, world::{World, block::{self, Blocks}, chunk::{Chunk, RENDER_DISTANCE, WIDTH}, noise}};
 
 pub struct Renderer {
     surface: wgpu::Surface<'static>,
@@ -52,6 +52,7 @@ pub struct Renderer {
     drawn_quads: u32,
     drawn_sections: usize,
     pub remesh: Vec<(i32, i32)>,
+    fuses: Vec<((i32, i32, i32), f32)>,
 }
 
 impl Renderer {
@@ -215,7 +216,7 @@ impl Renderer {
         });
         let chunk_meshes: HashMap<(i32, i32), ChunkMesh> = HashMap::new();
         let camera: Camera = Camera::new();
-        let uniform = camera_uniform(&camera, (config.width as f32) / (config.height as f32), false);
+        let uniform = camera_uniform(&camera, (config.width as f32) / (config.height as f32), false, &[]);
         let camera_buffer: wgpu::Buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: None,
             contents: bytemuck::cast_slice(&uniform),
@@ -395,7 +396,7 @@ impl Renderer {
             hotbar_part_count: 0, font_gui_bind_group, frames: 0, fps_timer: 0.0,
             fps: 0.0, frustum, water_pipeline, water_bind_group, underwater: false,
             quad_index_buffer, quad_capacity, culler, view_proj: Mat4::IDENTITY, start_pocket: [[u64::MAX; 4]; 6],
-            drawn_quads: 0, drawn_sections: 0, remesh: Vec::new() }
+            drawn_quads: 0, drawn_sections: 0, remesh: Vec::new(), fuses: Vec::new() }
     }
 
     pub fn add_chunk(&mut self, m: mesher::MeshData, cx: i32, cz: i32) {
@@ -487,11 +488,25 @@ impl Renderer {
         self.camera.update(input, player.position);
         self.target = raycast(self.camera.position, self.camera.forward(), world, blocks);
         self.cooldown = (self.cooldown - dt).max(0.0);
+        for fuse in &mut self.fuses {
+            fuse.1 -= dt;
+        }
+        let (done, waiting): (Vec<_>, Vec<_>) = self.fuses.drain(..).partition(|(_, t)| *t <= 0.0);
+        self.fuses = waiting;
+        for (pos, _) in done {
+            self.explode(pos, world);
+        }
         if let Some((hit, prev)) = self.target {
-            if input.left_held && self.cooldown <= 0.0{
+            if input.left_held && self.cooldown <= 0.0 {
                 let (x, y, z) = hit;
-                world.set_block(x, y, z, block::AIR);
-                self.rebuild_around(x, z, world, blocks);
+                if world.get_block(x, y, z) == block::TNT {
+                    if !self.fuses.iter().any(|(p, _)| *p == (x, y, z)) {
+                        self.fuses.push(((x, y, z), 3.0));
+                    }
+                } else {
+                    world.set_block(x, y, z, block::AIR);
+                    self.rebuild_around(x, z, world, blocks);
+                }
                 self.cooldown = 0.25;
             } else if input.right_held && self.cooldown <= 0.0 {
                 let (x, y, z) = prev;
@@ -522,8 +537,8 @@ impl Renderer {
             vertices.extend(outline_vertices(hit, 0.003));
             self.queue.write_buffer(&self.line_buffer, 0, bytemuck::cast_slice(&vertices));
         }
-        
-        let uniform = camera_uniform(&self.camera, (self.config.width as f32) / (self.config.height as f32), self.underwater);
+        let flashing: Vec<(i32, i32, i32)> = self.fuses.iter().filter(|(_, t)| (*t * 4.0) as i32 % 2 == 0).map(|(p, _)| *p).collect();
+        let uniform = camera_uniform(&self.camera, (self.config.width as f32) / (self.config.height as f32), self.underwater, &flashing);
         self.queue.write_buffer(&self.camera_buffer, 0, bytemuck::cast_slice(&uniform));
         self.view_proj = self.camera.matrix((self.config.width as f32) / (self.config.height as f32));
         self.frustum = frustum_planes(self.view_proj);
@@ -535,7 +550,7 @@ impl Renderer {
             self.config.width = width;
             self.config.height = height;
             self.surface.configure(&self.device, &self.config);
-            let uniform = camera_uniform(&self.camera, (width as f32) / (height as f32), self.underwater);
+            let uniform = camera_uniform(&self.camera, (width as f32) / (height as f32), self.underwater, &[]);
             self.queue.write_buffer(&self.camera_buffer, 0, bytemuck::cast_slice(&uniform));
             self.depth_view = create_depth_view(&self.device, width, height);
         }
@@ -685,6 +700,46 @@ impl Renderer {
             }
         }
     }
+
+    fn explode(&mut self, (cx, cy, cz): (i32, i32, i32), world: &mut World) {
+        let r = 4;
+        let mut chunks = std::collections::HashSet::new();
+        for dx in -r..=r {
+            for dy in -r..=r {
+                for dz in -r..=r {
+                    let jitter = (noise::hash(cx + dx, cz + dz, (cy + dy) as u32) % 100) as f32 / 100.0;
+                    if ((dx * dx + dy * dy + dz * dz) as f32) > (r as f32 + jitter - 0.5).powi(2) {
+                        continue;
+                    }
+                    let (x, y, z) = (cx + dx, cy + dy, cz + dz);
+                    if world.get_block(x, y, z) == block::WATER {
+                        continue;
+                    }
+                    let (x, y, z) = (cx + dx, cy + dy, cz + dz);
+                    let id = world.get_block(x, y, z);
+                    if id == block::WATER {
+                        continue;
+                    }
+                    if id == block::TNT && (x, y, z) != (cx, cy, cz) {
+                        if !self.fuses.iter().any(|(p, _)| *p == (x, y, z)) {
+                            let t = 0.5 + (noise::hash(x, z, y as u32) % 100) as f32 / 100.0;
+                            self.fuses.push(((x, y, z), t));
+                        }
+                        continue;
+                    }
+                    world.set_block(x, y, z, block::AIR);
+                    chunks.insert((x.div_euclid(WIDTH as i32), z.div_euclid(WIDTH as i32)));
+                }
+            }
+        }
+        for (chx, chz) in chunks {
+            for ddz in -1..=1 {
+                for ddx in -1..=1 {
+                    self.remesh.push((chx + ddx, chz + ddz));
+                }
+            }
+        }
+    }
 }
 
 pub struct ChunkMesh {
@@ -734,11 +789,11 @@ fn create_depth_view(device: &wgpu::Device, width: u32, height: u32) -> wgpu::Te
     }).create_view(&wgpu::TextureViewDescriptor::default())
 }
 
-fn camera_uniform(camera: &Camera, aspect: f32, underwater: bool) -> [f32; 24] {
+fn camera_uniform(camera: &Camera, aspect: f32, underwater: bool, flash: &[(i32, i32, i32)]) -> [f32; 88] {
     let radius = RENDER_DISTANCE as f32 * WIDTH as f32;
     let m = camera.matrix(aspect).to_cols_array();
     let p = camera.position;
-    let mut out = [0.0f32; 24];
+    let mut out = [0.0f32; 88];
     out[..16].copy_from_slice(&m);
     out[16] = p.x;
     out[17] = p.y;
@@ -751,6 +806,13 @@ fn camera_uniform(camera: &Camera, aspect: f32, underwater: bool) -> [f32; 24] {
         out[21] = radius * 0.9;
     }
     out[22] = if underwater { 1.0 } else { 0.0 };
+    let n = flash.len().min(16);
+    out[23] = n as f32;
+    for (i, &(x, y, z)) in flash.iter().take(16).enumerate() {
+        out[24 + i * 4] = x as f32;
+        out[25 + i * 4] = y as f32;
+        out[26 + i * 4] = z as f32;
+    }
     out
 }
 

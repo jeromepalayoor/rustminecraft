@@ -21,8 +21,9 @@ pub const GRANITE: BlockId = BlockId(14);
 pub const DIORITE: BlockId = BlockId(15);
 pub const ANDESITE: BlockId = BlockId(16);
 pub const GLOWSTONE: BlockId = BlockId(17);
+pub const TNT: BlockId = BlockId(18);
 
-pub const HOTBAR: [BlockId; 9] = [GRASS, DIRT, STONE, SAND, SNOW, OAK_LOG, LEAVES, CACTUS, GLOWSTONE];
+pub const HOTBAR: [BlockId; 9] = [GRASS, DIRT, STONE, SAND, SNOW, OAK_LOG, LEAVES, TNT, GLOWSTONE];
 
 #[allow(dead_code)]
 #[derive(Clone)]
@@ -64,6 +65,7 @@ impl Blocks {
         infos.push(BlockInfo { name: "diorite", solid: true, collidable: true, top: tex("diorite"), side: tex("diorite"), bottom: tex("diorite"), transparent: false, emit: 0 });
         infos.push(BlockInfo { name: "andesite", solid: true, collidable: true, top: tex("andesite"), side: tex("andesite"), bottom: tex("andesite"), transparent: false, emit: 0 });
         infos.push(BlockInfo { name: "glowstone", solid: true, collidable: true, top: tex("glowstone"), side: tex("glowstone"), bottom: tex("glowstone"), transparent: false, emit: 15 });
+        infos.push(BlockInfo { name: "tnt", solid: true, collidable: true, top: tex("tnt_top"), side: tex("tnt_side"), bottom: tex("tnt_bottom"), transparent: false, emit: 0 });
         Self { infos }
     }
 
