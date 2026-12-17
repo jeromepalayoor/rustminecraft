@@ -1,4 +1,3 @@
-const SKY: vec3<f32> = vec3<f32>(0.2, 0.5, 0.9);
 const UNDERWATER: vec3<f32> = vec3(0.1, 0.25, 0.6);
 
 struct VertexOutput { 
@@ -14,6 +13,7 @@ struct Camera {
     position: vec4<f32>,
     fog: vec4<f32>,
     flash: array<vec4<f32>, 16>,
+    sky: vec4<f32>,
 }
 
 @group(0) @binding(0) var<uniform> camera: Camera;
@@ -31,7 +31,7 @@ struct Camera {
     let block = f32((data.y >> 8u) & 15u) / 15.0;
     let sky_b = sky / (4.0 - 3.0 * sky);
     let block_b = block / (4.0 - 3.0 * block);
-    let lit = max(vec3<f32>(sky_b), block_b * vec3<f32>(1.0, 0.82, 0.6));
+    let lit = max(vec3<f32>(sky_b * camera.position.w), block_b * vec3<f32>(1.0, 0.82, 0.6));
     let shade = ao_shade[(a >> 21u) & 3u] * face_shade[(a >> 23u) & 7u];
     let tile = data.y & 255u;
     var normals = array<vec3<f32>, 6>(
@@ -60,7 +60,7 @@ struct Camera {
 
 @fragment fn fragment (in: VertexOutput) -> @location(0) vec4<f32> {
     let fog = clamp((in.depth - camera.fog.x) / (camera.fog.y - camera.fog.x), 0.0, 1.0);
-    let fog_colour = mix(SKY, UNDERWATER, camera.fog.z);
+    let fog_colour = mix(camera.sky.rgb, UNDERWATER * camera.position.w, camera.fog.z);
     let texel = textureSample(atlas, atlas_sampler, in.uv);
     let base = mix(in.colour * texel.rgb, vec3<f32>(1.0), flash(in.inside));
     return vec4<f32>(mix(base, fog_colour, fog), 1.0);
@@ -68,7 +68,7 @@ struct Camera {
 
 @fragment fn fragment_water (in: VertexOutput) -> @location(0) vec4<f32> {
     let fog = clamp((in.depth - camera.fog.x) / (camera.fog.y - camera.fog.x), 0.0, 1.0);
-    let fog_colour = mix(SKY, UNDERWATER, camera.fog.z);
+    let fog_colour = mix(camera.sky.rgb, UNDERWATER * camera.position.w, camera.fog.z);
     let texel = textureSample(atlas, atlas_sampler, in.uv);
     return vec4(mix(in.colour * texel.rgb, fog_colour, fog), mix(0.8, 1.0, fog));
 }

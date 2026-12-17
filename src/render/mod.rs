@@ -12,6 +12,9 @@ use winit::window::Window;
 use wgpu::{PresentMode, util::DeviceExt};
 use crate::{input::Input, player::{Player, check_collide}, render::{camera::{Camera, frustum_planes, raycast}, culling::{Culler, FaceMask, SECTIONS, SectionPockets}, gui::{GuiVertex, SCALE, iso_cube, px_to_uv, sprite, text}, textures::{Atlas, mipmaps}, vertex::{LineVertex, Vertex}}, world::{World, block::{self, Blocks}, chunk::{Chunk, RENDER_DISTANCE, WIDTH}, noise}};
 
+const DAY_LENGTH: f32 = 10.0;
+const NIGHT: f32 = 0.0;
+
 pub struct Renderer {
     surface: wgpu::Surface<'static>,
     device: wgpu::Device,
@@ -53,6 +56,7 @@ pub struct Renderer {
     drawn_sections: usize,
     pub remesh: Vec<(i32, i32)>,
     fuses: Vec<((i32, i32, i32), f32)>,
+    time: f32,
 }
 
 impl Renderer {
@@ -216,7 +220,7 @@ impl Renderer {
         });
         let chunk_meshes: HashMap<(i32, i32), ChunkMesh> = HashMap::new();
         let camera: Camera = Camera::new();
-        let uniform = camera_uniform(&camera, (config.width as f32) / (config.height as f32), false, &[]);
+        let uniform = camera_uniform(&camera, (config.width as f32) / (config.height as f32), false, &[], 1.0, [0.2, 0.5, 0.9]);
         let camera_buffer: wgpu::Buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: None,
             contents: bytemuck::cast_slice(&uniform),
@@ -395,8 +399,9 @@ impl Renderer {
             gui_bind_group, selected: 0, atlas_gui_bind_group, gui_part_count: 0, 
             hotbar_part_count: 0, font_gui_bind_group, frames: 0, fps_timer: 0.0,
             fps: 0.0, frustum, water_pipeline, water_bind_group, underwater: false,
-            quad_index_buffer, quad_capacity, culler, view_proj: Mat4::IDENTITY, start_pocket: [[u64::MAX; 4]; 6],
-            drawn_quads: 0, drawn_sections: 0, remesh: Vec::new(), fuses: Vec::new() }
+            quad_index_buffer, quad_capacity, culler, view_proj: Mat4::IDENTITY,
+            start_pocket: [[u64::MAX; 4]; 6], drawn_quads: 0, drawn_sections: 0,
+            remesh: Vec::new(), fuses: Vec::new(), time: DAY_LENGTH * 0.25 }
     }
 
     pub fn add_chunk(&mut self, m: mesher::MeshData, cx: i32, cz: i32) {
@@ -470,6 +475,8 @@ impl Renderer {
         gui.extend(text(10.0, 50.0 + SCALE * 20.0, &fps, sw, sh, [1.0, 1.0, 1.0, 1.0], SCALE));
         let drawn = format!("Quads: {}k Sections: {}", self.drawn_quads / 1000, self.drawn_sections);
         gui.extend(text(10.0, 50.0 + SCALE * 40.0, &drawn, sw, sh, [1.0, 1.0, 1.0, 1.0], SCALE));
+        let time = format!("Day: {:.2}", daylight(self.time));
+        gui.extend(text(10.0, 50.0 + SCALE * 60.0, &time, sw, sh, [1.0, 1.0, 1.0, 1.0], SCALE));
         self.queue.write_buffer(&self.gui_buffer, 0, bytemuck::cast_slice(&gui));
         self.gui_vertex_count = gui.len() as u32;
     }
@@ -491,6 +498,7 @@ impl Renderer {
         for fuse in &mut self.fuses {
             fuse.1 -= dt;
         }
+        self.time = (self.time + dt) % DAY_LENGTH;
         let (done, waiting): (Vec<_>, Vec<_>) = self.fuses.drain(..).partition(|(_, t)| *t <= 0.0);
         self.fuses = waiting;
         for (pos, _) in done {
@@ -538,7 +546,7 @@ impl Renderer {
             self.queue.write_buffer(&self.line_buffer, 0, bytemuck::cast_slice(&vertices));
         }
         let flashing: Vec<(i32, i32, i32)> = self.fuses.iter().filter(|(_, t)| (*t * 4.0) as i32 % 2 == 0).map(|(p, _)| *p).collect();
-        let uniform = camera_uniform(&self.camera, (self.config.width as f32) / (self.config.height as f32), self.underwater, &flashing);
+        let uniform = camera_uniform(&self.camera, (self.config.width as f32) / (self.config.height as f32), self.underwater, &flashing, daylight(self.time), sky_colour(self.time));
         self.queue.write_buffer(&self.camera_buffer, 0, bytemuck::cast_slice(&uniform));
         self.view_proj = self.camera.matrix((self.config.width as f32) / (self.config.height as f32));
         self.frustum = frustum_planes(self.view_proj);
@@ -550,7 +558,7 @@ impl Renderer {
             self.config.width = width;
             self.config.height = height;
             self.surface.configure(&self.device, &self.config);
-            let uniform = camera_uniform(&self.camera, (width as f32) / (height as f32), self.underwater, &[]);
+            let uniform = camera_uniform(&self.camera, (width as f32) / (height as f32), self.underwater, &[], 1.0, [0.2, 0.5, 0.9]);
             self.queue.write_buffer(&self.camera_buffer, 0, bytemuck::cast_slice(&uniform));
             self.depth_view = create_depth_view(&self.device, width, height);
         }
@@ -563,10 +571,12 @@ impl Renderer {
         };
         let view = frame.texture.create_view(&wgpu::TextureViewDescriptor::default());
         let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        let d = daylight(self.time);
+        let c = sky_colour(self.time);
         let clear = if self.underwater {
-            wgpu::Color { r: 0.1, g: 0.25, b: 0.6, a: 1.0 }
+            wgpu::Color { r: 0.1 * d as f64, g: 0.25 * d as f64, b: 0.6 * d as f64, a: 1.0 }
         } else {
-            wgpu::Color { r: 0.2, g: 0.5, b: 0.9, a: 1.0 }
+            wgpu::Color { r: c[0] as f64, g: c[1] as f64, b: c[2] as f64, a: 1.0 }
         };
 
         let (ccx, ccz) = culling::camera_chunk(self.camera.position);
@@ -691,7 +701,7 @@ impl Renderer {
     fn rebuild_around(&mut self, x: i32, z: i32, world: &World, blocks: &Blocks) {
         let cx = x.div_euclid(WIDTH as i32);
         let cz = z.div_euclid(WIDTH as i32);
-                self.rebuild_chunk(cx, cz, world, blocks);
+        self.rebuild_chunk(cx, cz, world, blocks);
         for dz in -1..=1 {
             for dx in -1..=1 {
                 if dx != 0 || dz != 0 {
@@ -709,10 +719,6 @@ impl Renderer {
                 for dz in -r..=r {
                     let jitter = (noise::hash(cx + dx, cz + dz, (cy + dy) as u32) % 100) as f32 / 100.0;
                     if ((dx * dx + dy * dy + dz * dz) as f32) > (r as f32 + jitter - 0.5).powi(2) {
-                        continue;
-                    }
-                    let (x, y, z) = (cx + dx, cy + dy, cz + dz);
-                    if world.get_block(x, y, z) == block::WATER {
                         continue;
                     }
                     let (x, y, z) = (cx + dx, cy + dy, cz + dz);
@@ -789,21 +795,23 @@ fn create_depth_view(device: &wgpu::Device, width: u32, height: u32) -> wgpu::Te
     }).create_view(&wgpu::TextureViewDescriptor::default())
 }
 
-fn camera_uniform(camera: &Camera, aspect: f32, underwater: bool, flash: &[(i32, i32, i32)]) -> [f32; 88] {
+fn camera_uniform(camera: &Camera, aspect: f32, underwater: bool, flash: &[(i32, i32, i32)], daylight: f32, sky: [f32; 3]) -> [f32; 92] {
     let radius = RENDER_DISTANCE as f32 * WIDTH as f32;
     let m = camera.matrix(aspect).to_cols_array();
     let p = camera.position;
-    let mut out = [0.0f32; 88];
+    let mut out = [0.0f32; 92];
     out[..16].copy_from_slice(&m);
     out[16] = p.x;
     out[17] = p.y;
     out[18] = p.z;
+    out[19] = daylight;
     if underwater {
         out[20] = 0.0;
         out[21] = 40.0;
     } else {
-        out[20] = radius * 0.7;
-        out[21] = radius * 0.9;
+        let f = 0.5 + 0.5 * (daylight - NIGHT) / (1.0 - NIGHT);
+        out[20] = radius * 0.7 * f;
+        out[21] = radius * 0.9 * f;
     }
     out[22] = if underwater { 1.0 } else { 0.0 };
     let n = flash.len().min(16);
@@ -813,6 +821,9 @@ fn camera_uniform(camera: &Camera, aspect: f32, underwater: bool, flash: &[(i32,
         out[25 + i * 4] = y as f32;
         out[26 + i * 4] = z as f32;
     }
+    out[88] = sky[0];
+    out[89] = sky[1];
+    out[90] = sky[2];
     out
 }
 
@@ -847,4 +858,24 @@ fn outline_vertices(block: (i32, i32, i32), eps: f32) -> Vec<LineVertex> {
         vertices.push(LineVertex { position: corners[b] });
     }
     vertices
+}
+
+fn daylight(time: f32) -> f32 {
+    let sun = (time / DAY_LENGTH * std::f32::consts::TAU).sin();
+    let t = ((sun + 0.15) / 0.4).clamp(0.0, 1.0);
+    let t = t * t * (3.0 - 2.0 * t);
+    NIGHT + (1.0 - NIGHT) * t
+}
+
+fn sky_colour(time: f32) -> [f32; 3] {
+    let sun = (time / DAY_LENGTH * std::f32::consts::TAU).sin();
+    let d = (daylight(time) - NIGHT) / (1.0 - NIGHT);
+    let glow = (1.0 - sun.abs() / 0.3).clamp(0.0, 1.0);
+    let (day, night, dusk) = ([0.2, 0.5, 0.9], [0.01, 0.02, 0.06], [0.9, 0.45, 0.25]);
+    let mut c = [0.0; 3];
+    for i in 0..3 {
+        let base = night[i] + (day[i] - night[i]) * d;
+        c[i] = base + (dusk[i] - base) * glow * 0.6;
+    }
+    c
 }
