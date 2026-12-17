@@ -12,8 +12,8 @@ use winit::window::Window;
 use wgpu::{PresentMode, util::DeviceExt};
 use crate::{input::Input, player::{Player, check_collide}, render::{camera::{Camera, frustum_planes, raycast}, culling::{Culler, FaceMask, SECTIONS, SectionPockets}, gui::{GuiVertex, SCALE, iso_cube, px_to_uv, sprite, text}, textures::{Atlas, mipmaps}, vertex::{LineVertex, Vertex}}, world::{World, block::{self, Blocks}, chunk::{Chunk, RENDER_DISTANCE, WIDTH}, noise}};
 
-const DAY_LENGTH: f32 = 10.0;
-const NIGHT: f32 = 0.0;
+const DAY_LENGTH: f32 = 60.0;
+const NIGHT: f32 = 0.1;
 
 pub struct Renderer {
     surface: wgpu::Surface<'static>,
