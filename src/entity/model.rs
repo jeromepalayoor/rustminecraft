@@ -11,6 +11,15 @@ const FACES: [[usize; 4]; 6] = [
     [1, 3, 5, 7],
 ];
 
+const UVS: [[[usize; 2]; 4]; 6] = [
+    [[0, 1], [1, 1], [0, 0], [1, 0]],
+    [[1, 1], [0, 1], [1, 0], [0, 0]],
+    [[0, 0], [1, 0], [0, 1], [1, 1]],
+    [[0, 0], [1, 0], [0, 1], [1, 1]],
+    [[1, 1], [1, 0], [0, 1], [0, 0]],
+    [[0, 1], [0, 0], [1, 1], [1, 0]],
+];
+
 const SHADES: [f32; 6] = [0.6, 0.6, 0.5, 1.0, 0.8, 0.8];
 
 pub struct Cuboid {
@@ -26,7 +35,21 @@ pub fn model(kind: &EntityKind, blocks: &Blocks) -> Vec<Cuboid> {
                 offset: Vec3 { x: -0.3, y: 0.0, z: -0.3 },
                 size: Vec3 { x: 0.6, y: 1.8, z: 0.6 },
                 faces: [blocks.get(block::STONE).side; 6] })
-        }
+        },
+        EntityKind::Tnt { .. } => {
+            let tnt = blocks.get(block::TNT);
+            vec!(Cuboid {
+                offset: Vec3 { x: -0.49, y: 0.0, z: -0.49 },
+                size: Vec3 { x: 0.98, y: 0.98, z: 0.98 },
+                faces: [
+                    tnt.side,
+                    tnt.side,
+                    tnt.bottom,
+                    tnt.top,
+                    tnt.side,
+                    tnt.side
+                ] })
+        },
     }
 }
 
@@ -45,42 +68,14 @@ pub fn mesh(entity: &Entity, cuboids: &[Cuboid], out: &mut Vec<EntityVertex>) {
             Vec3::new( hi.x, hi.y, hi.z ) + entity.position ,
         ];
         for f in 0..6 {
-            let a: Vec3 = p[FACES[f][0]];
-            let b: Vec3 = p[FACES[f][1]];
-            let c: Vec3 = p[FACES[f][2]];
-            let d: Vec3 = p[FACES[f][3]];
-            let s: f32 = SHADES[f];
-            let uv: [f32; 4] = cuboid.faces[f];
-            out.push(EntityVertex {
-                position: [a.x, a.y, a.z],
-                uv: [uv[0], uv[1]],
-                shade: s,
-            });
-            out.push(EntityVertex {
-                position: [b.x, b.y, b.z],
-                uv: [uv[2], uv[1]],
-                shade: s,
-            });
-            out.push(EntityVertex {
-                position: [c.x, c.y, c.z],
-                uv: [uv[0], uv[3]],
-                shade: s,
-            });
-            out.push(EntityVertex {
-                position: [c.x, c.y, c.z],
-                uv: [uv[0], uv[3]],
-                shade: s,
-            });
-            out.push(EntityVertex {
-                position: [b.x, b.y, b.z],
-                uv: [uv[2], uv[1]],
-                shade: s,
-            });
-            out.push(EntityVertex {
-                position: [d.x, d.y, d.z],
-                uv: [uv[2], uv[3]],
-                shade: s,
-            });
+            let rect = cuboid.faces[f];
+            for k in [0, 1, 2, 2, 1, 3] {
+                let corner = p[FACES[f][k]];
+                let [ui, vi] = UVS[f][k];
+                let u = if ui == 0 { rect[0] } else { rect[2] };
+                let v = if vi == 0 { rect[1] } else { rect[3] };
+                out.push(EntityVertex { position: corner.to_array(), uv: [u, v], shade: SHADES[f] });
+            }
         }
     }
 }

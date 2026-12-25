@@ -60,9 +60,9 @@ impl ApplicationHandler for App {
             Vec2 { x: 0.6, y: 1.8 }
         ));
         self.entities.push(Entity::new(
-            EntityKind::Player { is_flying: false },
+            EntityKind::Tnt { fuse: 4.0 },
             Vec3 { x: 3.0, y: 140.0, z: 0.0},
-            Vec2 { x: 0.6, y: 1.8 }
+            Vec2 { x: 0.98, y: 0.98 }
         ));
         self.player = 0;
     }

@@ -29,4 +29,5 @@ impl Entity {
 
 pub enum EntityKind {
     Player { is_flying: bool },
+    Tnt { fuse: f32 },
 }
