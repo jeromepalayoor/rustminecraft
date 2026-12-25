@@ -25,7 +25,6 @@ pub const TNT: BlockId = BlockId(18);
 
 pub const HOTBAR: [BlockId; 9] = [GRASS, DIRT, STONE, SAND, SNOW, OAK_LOG, LEAVES, TNT, GLOWSTONE];
 
-#[allow(dead_code)]
 #[derive(Clone)]
 pub struct BlockInfo {
     pub name: &'static str,

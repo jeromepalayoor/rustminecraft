@@ -58,6 +58,16 @@ struct Camera {
     return out;
 }
 
+@vertex fn vertex_entity(@location(0) position: vec3<f32>, @location(1) uv: vec2<f32>, @location(2) shade: f32) -> VertexOutput {
+    var out: VertexOutput;
+    out.position = camera.view_proj * vec4<f32>(position, 1.0);
+    out.depth = distance(position, camera.position.xyz);
+    out.uv = uv;
+    out.colour = vec3<f32>(max(shade * camera.position.w, 0.05));
+    out.inside = vec3<f32>(-1.0e9);
+    return out;
+}
+
 @fragment fn fragment (in: VertexOutput) -> @location(0) vec4<f32> {
     let fog = clamp((in.depth - camera.fog.x) / (camera.fog.y - camera.fog.x), 0.0, 1.0);
     let fog_colour = mix(camera.sky.rgb, UNDERWATER * camera.position.w, camera.fog.z);

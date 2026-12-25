@@ -10,7 +10,7 @@ use std::{collections::HashMap, sync::Arc};
 use glam::{Mat4, Vec4};
 use winit::window::Window;
 use wgpu::{PresentMode, util::DeviceExt};
-use crate::{entity::{Entity, physics, player}, input::Input, render::{camera::{Camera, frustum_planes, raycast}, culling::{Culler, FaceMask, SECTIONS, SectionPockets}, gui::{GuiVertex, SCALE, iso_cube, px_to_uv, sprite, text}, textures::{Atlas, mipmaps}, vertex::{LineVertex, Vertex}}, world::{World, block::{self, Blocks}, chunk::{Chunk, RENDER_DISTANCE, WIDTH}, noise}};
+use crate::{entity::{Entity, model::{mesh, model}, physics, player}, input::Input, render::{camera::{Camera, frustum_planes, raycast}, culling::{Culler, FaceMask, SECTIONS, SectionPockets}, gui::{GuiVertex, SCALE, iso_cube, px_to_uv, sprite, text}, textures::{Atlas, mipmaps}, vertex::{EntityVertex, LineVertex, Vertex}}, world::{World, block::{self, Blocks}, chunk::{Chunk, RENDER_DISTANCE, WIDTH}, noise}};
 
 const DAY_LENGTH: f32 = 60.0;
 const NIGHT: f32 = 0.1;
@@ -57,6 +57,10 @@ pub struct Renderer {
     pub remesh: Vec<(i32, i32)>,
     fuses: Vec<((i32, i32, i32), f32)>,
     time: f32,
+    entity_vertex_buffer: wgpu::Buffer,
+    entity_vertex_count: u32,
+    entity_vertex_pipeline: wgpu::RenderPipeline,
+    entity_vertex_bind_group: wgpu::BindGroup,
 }
 
 impl Renderer {
@@ -392,6 +396,62 @@ impl Renderer {
         let quad_capacity = 1 << 16;
         let quad_index_buffer = quad_indices(&device, quad_capacity);
         let culler = Culler::new(RENDER_DISTANCE);
+        let entity_vertex_buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: (4096 * size_of::<EntityVertex>()) as u64,
+            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let entity_vertex_attributes = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x2, 2 => Float32];
+        let entity_vertex_layout = wgpu::VertexBufferLayout {
+            array_stride: size_of::<EntityVertex>() as u64,
+            step_mode: wgpu::VertexStepMode::Vertex,
+            attributes: &entity_vertex_attributes,
+        };
+        let entity_vertex_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: None,
+            layout: None,
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some("vertex_entity"),
+                compilation_options: Default::default(),
+                buffers: &[Some(entity_vertex_layout.clone())],
+            },
+            primitive: wgpu::PrimitiveState {
+                cull_mode: None,
+                ..Default::default()
+            },
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: wgpu::TextureFormat::Depth32Float,
+                depth_write_enabled: Some(true),
+                depth_compare: Some(wgpu::CompareFunction::Greater),
+                stencil: Default::default(),
+                bias: Default::default(),
+            }),
+            multisample: Default::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some("fragment"),
+                compilation_options: Default::default(),
+                targets: &[Some(config.format.into())],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
+        let entity_vertex_bind_group: wgpu::BindGroup = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: None,
+            layout: &entity_vertex_pipeline.get_bind_group_layout(0),
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: camera_buffer.as_entire_binding(),
+            }, wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::TextureView(&atlas_view),
+            }, wgpu::BindGroupEntry {
+                binding: 2,
+                resource: wgpu::BindingResource::Sampler(&atlas_sampler),
+            }],
+        });
         Self { surface, device, queue, config, pipeline, camera_buffer, 
             camera_bind_group, depth_view, camera, chunk_meshes,
             target: None, line_pipeline, line_bind_group, line_buffer,
@@ -401,7 +461,9 @@ impl Renderer {
             fps: 0.0, frustum, water_pipeline, water_bind_group, underwater: false,
             quad_index_buffer, quad_capacity, culler, view_proj: Mat4::IDENTITY,
             start_pocket: [[u64::MAX; 4]; 6], drawn_quads: 0, drawn_sections: 0,
-            remesh: Vec::new(), fuses: Vec::new(), time: DAY_LENGTH * 0.25 }
+            remesh: Vec::new(), fuses: Vec::new(), time: DAY_LENGTH * 0.25,
+            entity_vertex_buffer, entity_vertex_count: 0, entity_vertex_pipeline,
+            entity_vertex_bind_group }
     }
 
     pub fn add_chunk(&mut self, m: mesher::MeshData, cx: i32, cz: i32) {
@@ -554,6 +616,18 @@ impl Renderer {
         self.start_pocket = culling::camera_pocket(world, blocks, self.camera.position);
     }
 
+    pub fn update_entities(&mut self, entities: &[Entity], player: usize, blocks: &Blocks) {
+        let mut vertices: Vec<EntityVertex> = Vec::new();
+        for (index, entity) in entities.iter().enumerate() {
+            if index != player {
+                mesh(entity, &model(&entity.kind, blocks), &mut vertices);
+            }
+        }
+        vertices.truncate(4096);
+        self.queue.write_buffer(&self.entity_vertex_buffer, 0, bytemuck::cast_slice(&vertices));
+        self.entity_vertex_count = vertices.len() as u32;
+    }
+
     pub fn resize(&mut self, width: u32, height: u32) {
         if width > 0 && height > 0 {
             self.config.width = width;
@@ -651,6 +725,10 @@ impl Renderer {
                 }
             }
         }
+        pass.set_pipeline(&self.entity_vertex_pipeline);
+        pass.set_bind_group(0, &self.entity_vertex_bind_group, &[]);
+        pass.set_vertex_buffer(0, self.entity_vertex_buffer.slice(..));
+        pass.draw(0..self.entity_vertex_count, 0..1);
         pass.set_pipeline(&self.water_pipeline);
         pass.set_bind_group(0, &self.water_bind_group, &[]);
         for &slot in order.iter().rev() {

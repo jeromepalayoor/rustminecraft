@@ -2,6 +2,7 @@ use glam::{Vec2, Vec3};
 
 pub mod physics;
 pub mod player;
+pub mod model;
 
 pub struct Entity {
     pub kind: EntityKind,

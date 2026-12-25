@@ -13,6 +13,7 @@ use winit::event::{DeviceEvent, DeviceId, ElementState, MouseButton, WindowEvent
 use winit::event_loop::{ActiveEventLoop, EventLoop};
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{Window, WindowId, CursorGrabMode};
+use crate::entity::physics::move_and_collide;
 use crate::entity::{Entity, EntityKind};
 use crate::world::block::Blocks;
 use crate::world::chunk::{WIDTH, RENDER_DISTANCE};
@@ -56,6 +57,11 @@ impl ApplicationHandler for App {
         self.entities.push(Entity::new(
             EntityKind::Player { is_flying: false },
             Vec3 { x: 0.0, y: 140.0, z: 0.0},
+            Vec2 { x: 0.6, y: 1.8 }
+        ));
+        self.entities.push(Entity::new(
+            EntityKind::Player { is_flying: false },
+            Vec3 { x: 3.0, y: 140.0, z: 0.0},
             Vec2 { x: 0.6, y: 1.8 }
         ));
         self.player = 0;
@@ -154,6 +160,16 @@ impl ApplicationHandler for App {
                             }
                         }
                     }
+                    for (index, entity) in self.entities.iter_mut().enumerate() {
+                        if index != self.player {
+                            let cx = (entity.position.x / WIDTH as f32).floor() as i32;
+                            let cz = (entity.position.z / WIDTH as f32).floor() as i32;
+                            if self.world.get_chunk(cx, cz).is_some() {
+                                move_and_collide(entity, &self.world, &self.blocks, dt);
+                            }
+                        }
+                    }
+                    renderer.update_entities(&self.entities, self.player, &self.blocks);
                     renderer.set_selected(&mut &self.input);
                     renderer.update_gui(&self.blocks);
                     if let Some(ml) = self.mesh_loader.as_mut() {
