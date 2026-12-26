@@ -7,10 +7,10 @@ pub mod textures;
 pub mod vertex;
 
 use std::{collections::HashMap, sync::Arc};
-use glam::{Mat4, Vec4};
+use glam::{Mat4, Vec2, Vec3, Vec4};
 use winit::window::Window;
 use wgpu::{PresentMode, util::DeviceExt};
-use crate::{entity::{Entity, model::{mesh, model}, physics, player}, input::Input, render::{camera::{Camera, frustum_planes, raycast}, culling::{Culler, FaceMask, SECTIONS, SectionPockets}, gui::{GuiVertex, SCALE, iso_cube, px_to_uv, sprite, text}, textures::{Atlas, mipmaps}, vertex::{EntityVertex, LineVertex, Vertex}}, world::{World, block::{self, Blocks}, chunk::{Chunk, RENDER_DISTANCE, WIDTH}, noise}};
+use crate::{entity::{Entity, EntityKind, model::{mesh, model}, physics, player}, input::Input, render::{camera::{Camera, frustum_planes, raycast}, culling::{Culler, FaceMask, SECTIONS, SectionPockets}, gui::{GuiVertex, SCALE, iso_cube, px_to_uv, sprite, text}, textures::{Atlas, mipmaps}, vertex::{EntityVertex, LineVertex, Vertex}}, world::{World, block::{self, Blocks}, chunk::{Chunk, RENDER_DISTANCE, WIDTH}, noise}};
 
 const DAY_LENGTH: f32 = 60.0;
 const NIGHT: f32 = 0.1;
@@ -55,12 +55,12 @@ pub struct Renderer {
     drawn_quads: u32,
     drawn_sections: usize,
     pub remesh: Vec<(i32, i32)>,
-    fuses: Vec<((i32, i32, i32), f32)>,
     time: f32,
     entity_vertex_buffer: wgpu::Buffer,
     entity_vertex_count: u32,
     entity_vertex_pipeline: wgpu::RenderPipeline,
     entity_vertex_bind_group: wgpu::BindGroup,
+    pub spawn: Vec<Entity>,
 }
 
 impl Renderer {
@@ -452,6 +452,7 @@ impl Renderer {
                 resource: wgpu::BindingResource::Sampler(&atlas_sampler),
             }],
         });
+        let spawn: Vec<Entity> = Vec::new();
         Self { surface, device, queue, config, pipeline, camera_buffer, 
             camera_bind_group, depth_view, camera, chunk_meshes,
             target: None, line_pipeline, line_bind_group, line_buffer,
@@ -461,9 +462,9 @@ impl Renderer {
             fps: 0.0, frustum, water_pipeline, water_bind_group, underwater: false,
             quad_index_buffer, quad_capacity, culler, view_proj: Mat4::IDENTITY,
             start_pocket: [[u64::MAX; 4]; 6], drawn_quads: 0, drawn_sections: 0,
-            remesh: Vec::new(), fuses: Vec::new(), time: DAY_LENGTH * 0.25,
+            remesh: Vec::new(), time: DAY_LENGTH * 0.25,
             entity_vertex_buffer, entity_vertex_count: 0, entity_vertex_pipeline,
-            entity_vertex_bind_group }
+            entity_vertex_bind_group, spawn }
     }
 
     pub fn add_chunk(&mut self, m: mesher::MeshData, cx: i32, cz: i32) {
@@ -558,26 +559,19 @@ impl Renderer {
         self.camera.update(input, player.position);
         self.target = raycast(self.camera.position, self.camera.forward(), world, blocks);
         self.cooldown = (self.cooldown - dt).max(0.0);
-        for fuse in &mut self.fuses {
-            fuse.1 -= dt;
-        }
         self.time = (self.time + dt) % DAY_LENGTH;
-        let (done, waiting): (Vec<_>, Vec<_>) = self.fuses.drain(..).partition(|(_, t)| *t <= 0.0);
-        self.fuses = waiting;
-        for (pos, _) in done {
-            self.explode(pos, world);
-        }
         if let Some((hit, prev)) = self.target {
             if input.left_held && self.cooldown <= 0.0 {
                 let (x, y, z) = hit;
                 if world.get_block(x, y, z) == block::TNT {
-                    if !self.fuses.iter().any(|(p, _)| *p == (x, y, z)) {
-                        self.fuses.push(((x, y, z), 3.0));
-                    }
-                } else {
-                    world.set_block(x, y, z, block::AIR);
-                    self.rebuild_around(x, z, world, blocks);
+                    self.spawn.push( Entity::new(
+                        EntityKind::Tnt { fuse: 4.0 },
+                        Vec3 { x: x as f32 + 0.5, y: y as f32, z: z as f32 + 0.5 },
+                        Vec2{ x: 0.98, y: 0.98 })
+                    );
                 }
+                world.set_block(x, y, z, block::AIR);
+                self.rebuild_around(x, z, world, blocks);
                 self.cooldown = 0.25;
             } else if input.right_held && self.cooldown <= 0.0 {
                 let (x, y, z) = prev;
@@ -608,7 +602,7 @@ impl Renderer {
             vertices.extend(outline_vertices(hit, 0.003));
             self.queue.write_buffer(&self.line_buffer, 0, bytemuck::cast_slice(&vertices));
         }
-        let flashing: Vec<(i32, i32, i32)> = self.fuses.iter().filter(|(_, t)| (*t * 4.0) as i32 % 2 == 0).map(|(p, _)| *p).collect();
+        let flashing: Vec<(i32, i32, i32)> = Vec::new();
         let uniform = camera_uniform(&self.camera, (self.config.width as f32) / (self.config.height as f32), self.underwater, &flashing, daylight(self.time), sky_colour(self.time));
         self.queue.write_buffer(&self.camera_buffer, 0, bytemuck::cast_slice(&uniform));
         self.view_proj = self.camera.matrix((self.config.width as f32) / (self.config.height as f32));
@@ -790,7 +784,7 @@ impl Renderer {
         }
     }
 
-    fn explode(&mut self, (cx, cy, cz): (i32, i32, i32), world: &mut World) {
+    pub fn explode(&mut self, (cx, cy, cz): (i32, i32, i32), world: &mut World) {
         let r = 4;
         let mut chunks = std::collections::HashSet::new();
         for dx in -r..=r {
@@ -805,14 +799,17 @@ impl Renderer {
                     if id == block::WATER {
                         continue;
                     }
-                    if id == block::TNT && (x, y, z) != (cx, cy, cz) {
-                        if !self.fuses.iter().any(|(p, _)| *p == (x, y, z)) {
-                            let t = 0.5 + (noise::hash(x, z, y as u32) % 100) as f32 / 100.0;
-                            self.fuses.push(((x, y, z), t));
-                        }
+                    if id == block::TNT {
+                        world.set_block(x, y, z, block::AIR);
+                        chunks.insert((x.div_euclid(WIDTH as i32), z.div_euclid(WIDTH as i32)));
+                        let fuse = 0.5 + (noise::hash(x, z, y as u32) % 100) as f32 / 100.0;
+                        let pos = Vec3::new(x as f32 + 0.5, y as f32, z as f32 + 0.5);
+                        let mut tnt = Entity::new(EntityKind::Tnt { fuse }, pos, Vec2::new(0.98, 0.98));
+                        let centre = Vec3::new(cx as f32 + 0.5, cy as f32, cz as f32 + 0.5);
+                        tnt.velocity = (pos - centre).normalize_or_zero() * 6.0 + Vec3::Y * 5.0;
+                        self.spawn.push(tnt);
                         continue;
-                    }
-                    world.set_block(x, y, z, block::AIR);
+                    }                    world.set_block(x, y, z, block::AIR);
                     chunks.insert((x.div_euclid(WIDTH as i32), z.div_euclid(WIDTH as i32)));
                 }
             }

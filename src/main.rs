@@ -59,11 +59,6 @@ impl ApplicationHandler for App {
             Vec3 { x: 0.0, y: 140.0, z: 0.0},
             Vec2 { x: 0.6, y: 1.8 }
         ));
-        self.entities.push(Entity::new(
-            EntityKind::Tnt { fuse: 4.0 },
-            Vec3 { x: 3.0, y: 140.0, z: 0.0},
-            Vec2 { x: 0.98, y: 0.98 }
-        ));
         self.player = 0;
     }
 
@@ -160,6 +155,7 @@ impl ApplicationHandler for App {
                             }
                         }
                     }
+                    self.entities.extend(std::mem::take(&mut renderer.spawn));
                     for (index, entity) in self.entities.iter_mut().enumerate() {
                         if index != self.player {
                             let cx = (entity.position.x / WIDTH as f32).floor() as i32;
@@ -168,6 +164,26 @@ impl ApplicationHandler for App {
                                 move_and_collide(entity, &self.world, &self.blocks, dt);
                             }
                         }
+                    }
+                    let mut booms: Vec<(i32, i32, i32)> = Vec::new();
+                    for entity in self.entities.iter_mut() {
+                        entity.age += dt;
+                        if let EntityKind::Tnt { fuse } = &mut entity.kind {
+                            *fuse -= dt;
+                            if entity.on_ground {
+                                let keep = (1.0 - 8.0 * dt).max(0.0);
+                                entity.velocity.x *= keep;
+                                entity.velocity.z *= keep;
+                            }
+                            if *fuse <= 0.0 {
+                                let p = entity.position;
+                                booms.push((p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32));
+                            }
+                        }
+                    }
+                    self.entities.retain(|e| !matches!(e.kind, EntityKind::Tnt { fuse } if fuse <= 0.0));
+                    for pos in booms {
+                        renderer.explode(pos, &mut self.world);
                     }
                     renderer.update_entities(&self.entities, self.player, &self.blocks);
                     renderer.set_selected(&mut &self.input);

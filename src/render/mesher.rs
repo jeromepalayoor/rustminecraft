@@ -103,7 +103,10 @@ pub fn build_mesh(n: &[&Chunk; 9], blocks: &Blocks) -> MeshData {
                     let out = if info.transparent { &mut m.water } else { &mut m.vertices };
                     let (x, y, z) = (x as u32, y as u32, z as u32);
                     if face_visible(id, chunk.get(lx, ly + 1, lz), blocks) {
-                        let rot = (noise::hash(lx + xoff, lz + zoff, y) % 4) as usize;
+                        let mut rot: usize = 0;
+                        if info.random_top {
+                            rot = (noise::hash(lx + xoff, lz + zoff, y) % 4) as usize;
+                        }
                         let ao = face_ao(&solid, [lx, ly + 1, lz], [1, 0, 0], [0, 0, 1]);
                         add_face(out, [[x, y + 1, z], [x + 1, y + 1, z], [x, y + 1, z + 1], [x + 1, y + 1, z + 1]],
                             UV_TOP[rot], tile(info.top), ao, POS_Y, true,
